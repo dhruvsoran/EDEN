@@ -6,4 +6,28 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./createOpenaiConversationBody";
+export * from "./createStudentBody";
+export * from "./doubtSession";
+export * from "./doubtSessionBody";
+export * from "./doubtSessionBodyConversationHistoryItem";
+export * from "./generateNoteBody";
+export * from "./generateOpenaiImageBody";
+export * from "./generateOpenaiImageBodySize";
+export * from "./generateOpenaiImageResponse";
+export * from "./generateStudyPlanBody";
+export * from "./getNotesParams";
 export * from "./healthStatus";
+export * from "./openaiConversation";
+export * from "./openaiConversationWithMessages";
+export * from "./openaiError";
+export * from "./openaiMessage";
+export * from "./sendOpenaiMessageBody";
+export * from "./smartNote";
+export * from "./student";
+export * from "./studentProgress";
+export * from "./studyPlan";
+export * from "./studyPlanDay";
+export * from "./subjectPerformance";
+export * from "./subjectPerformanceStatus";
+export * from "./updateStudentBody";

@@ -1,0 +1,137 @@
+🌿 EDEN AI — Final Simplified Version
+
+✅ What Eden Is Now (Super Simple)
+
+One App. One User. One Report.
+
+WhatDetail📱 AppFor Students only — Class 6 to 9👨‍👩‍👧 ParentGets Weekly WhatsApp report — no app, no login👩‍🏫 TeacherNot part of the app at all🔐 LoginsOnly ONE — Student
+
+🔐 Single Signup — Student Only
+FieldDetailFull NameStudent's nameClass6 / 7 / 8 / 9BoardCBSE / ICSE / State BoardSchool NameTheir schoolParent's WhatsApp NumberFor weekly report deliverySet PasswordSecure login
+
+After signup → Syllabus auto-loads → Eden is ready to use → Parent gets a WhatsApp confirmation
+
+
+📱 THE STUDENT APP — 5 Core Features
+
+🏠 Home Screen
+
+Today's Study Plan — what to study and for how long
+Quick Ask — one tap to start AI doubt session
+Weak Area Alert — subjects needing attention
+Eden Score — honest learning progress indicator
+
+
+💬 Feature 1 — Socratic AI Chat
+
+Student asks a doubt
+Eden never gives the direct answer
+Eden asks guiding questions back
+Student figures out the answer themselves
+Strictly within NCERT / Board syllabus
+Friendly, simple language for ages 11–15
+Detects stress → encourages → never pressures
+
+
+📅 Feature 2 — Study Planner
+
+Student enters exam dates
+Eden builds a day-by-day study schedule
+Max 2–3 hours/day — balanced across subjects
+Auto-adjusts if a day is missed
+Gets smarter based on weak areas over time
+
+
+📝 Feature 3 — Smart Notes
+
+Based on class + board, Eden generates revision notes
+Bullet points, key terms, simple language
+Student can save, highlight, and review anytime
+
+
+📊 Feature 4 — Weak Area Tracker
+
+After every doubt session Eden silently maps performance
+Subject-wise heatmap:
+
+🟢 Strong
+🟡 Needs work
+🔴 Urgent
+
+
+Before exams: "Focus on these topics — you've struggled here most"
+
+
+📲 PARENT — WEEKLY WHATSAPP REPORT ONLY
+How It's Set Up
+
+Student enters parent's WhatsApp number at signup
+Eden sends a one-time "YES" confirmation to parent
+Every Sunday at 7 PM — report arrives automatically
+Parent never needs to download anything. Ever.
+
+
+What the Weekly Report Looks Like
+🌿 Eden Weekly Report
+Aarav Singh | Class 8 | CBSE
+
+📅 Week: 10–16 March 2026
+
+📚 Study Time This Week:
+- Maths      — 2 hrs 10 mins
+- Science    — 1 hr 45 mins
+- English    — 1 hr 20 mins
+- Hindi      — 40 mins ⚠️ (low)
+- Social Sc. — 1 hr 00 min
+
+📊 Eden Score: 73/100 ↑ (up from 65 last week)
+
+✅ Strong Subjects: Science, English
+⚠️ Needs More Attention: Maths (Fractions)
+🔴 Hardly Studied: Hindi
+
+💬 Doubts Asked This Week: 8
+📝 Study Plan Followed: 4 out of 7 days
+
+🎯 Upcoming Exam: Maths — in 9 days
+Eden Advice: Encourage Aarav to open
+the app and revise Fractions this week.
+
+Keep supporting him — he's making progress! 🌱
+
+— Emerald AI | www.emeraldai.in
+
+🔄 How Everything Works
+STUDENT uses Eden app daily
+          ↓
+Eden tracks study time, doubts,
+weak areas & progress silently
+          ↓
+Every Sunday at 7 PM
+          ↓
+PARENT gets WhatsApp report
+automatically — no action needed
+
+🚫 What Eden Does NOT Have
+
+❌ Teacher Login or App
+❌ Parent Login or App
+❌ Admin Panel
+❌ Multiple Signups
+❌ Gamified streaks or addictive features
+
+
+✅ What Eden ONLY Has
+
+✅ One Student App
+✅ One Student Signup
+✅ Socratic AI Chat
+✅ Study Planner
+✅ Smart Notes
+✅ Weak Area Tracker
+✅ Automatic Weekly WhatsApp to Parent
+
+
+💡 Eden in One Line
+
+"A simple AI study app for Class 6–9 students that helps them learn better — and keeps their parents informed every week on WhatsApp."

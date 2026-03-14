@@ -1,0 +1,27 @@
+kind = "mobile"
+previewPath = "/"
+title = "Eden AI"
+version = "1.0.0"
+id = "artifacts/eden-ai"
+router = "expo-domain"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+ensurePreviewReachable = "/status"
+localPort = 25662
+name = "expo"
+paths = ["/"]
+
+[services.development]
+run = "pnpm --filter @workspace/eden-ai run dev"
+
+[services.env]
+PORT = "25662"
+BASE_PATH = "/"
+
+[services.production]
+build = ["pnpm", "--filter", "@workspace/eden-ai", "run", "build"]
+run = ["pnpm", "--filter", "@workspace/eden-ai", "run", "serve"]

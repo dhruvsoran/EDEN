@@ -1,0 +1,104 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { getApiUrl } from "@/lib/query-client";
+
+export type Student = {
+  id: number;
+  fullName: string;
+  class: string;
+  board: string;
+  schoolName: string;
+  parentWhatsapp: string;
+  edenScore: number;
+  createdAt: string;
+};
+
+type StudentContextType = {
+  student: Student | null;
+  isLoading: boolean;
+  login: (fullName: string, password: string) => Promise<void>;
+  signup: (data: { fullName: string; class: string; board: string; schoolName: string; parentWhatsapp: string; password: string }) => Promise<void>;
+  logout: () => void;
+  refreshStudent: () => Promise<void>;
+};
+
+const StudentContext = createContext<StudentContextType | null>(null);
+
+export function StudentProvider({ children }: { children: React.ReactNode }) {
+  const [student, setStudent] = useState<Student | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    loadStudent();
+  }, []);
+
+  async function loadStudent() {
+    try {
+      const stored = await AsyncStorage.getItem("@eden_student");
+      if (stored) {
+        setStudent(JSON.parse(stored));
+      }
+    } catch {}
+    setIsLoading(false);
+  }
+
+  async function login(fullName: string, password: string) {
+    const base = getApiUrl();
+    const res = await fetch(`${base}api/eden/students/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fullName, password }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || "Invalid credentials");
+    }
+    const s = await res.json();
+    setStudent(s);
+    await AsyncStorage.setItem("@eden_student", JSON.stringify(s));
+  }
+
+  async function signup(data: { fullName: string; class: string; board: string; schoolName: string; parentWhatsapp: string; password: string }) {
+    const base = getApiUrl();
+    const res = await fetch(`${base}api/eden/students`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || "Signup failed");
+    }
+    const s = await res.json();
+    setStudent(s);
+    await AsyncStorage.setItem("@eden_student", JSON.stringify(s));
+  }
+
+  function logout() {
+    setStudent(null);
+    AsyncStorage.removeItem("@eden_student");
+  }
+
+  async function refreshStudent() {
+    if (!student) return;
+    const base = getApiUrl();
+    const res = await fetch(`${base}api/eden/students/${student.id}`);
+    if (res.ok) {
+      const s = await res.json();
+      setStudent(s);
+      await AsyncStorage.setItem("@eden_student", JSON.stringify(s));
+    }
+  }
+
+  return (
+    <StudentContext.Provider value={{ student, isLoading, login, signup, logout, refreshStudent }}>
+      {children}
+    </StudentContext.Provider>
+  );
+}
+
+export function useStudent() {
+  const ctx = useContext(StudentContext);
+  if (!ctx) throw new Error("useStudent must be used within StudentProvider");
+  return ctx;
+}

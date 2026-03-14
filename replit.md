@@ -21,19 +21,45 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 ```text
 artifacts-monorepo/
 ├── artifacts/              # Deployable applications
-│   └── api-server/         # Express API server
+│   ├── api-server/         # Express API server (port 8080)
+│   └── eden-ai/            # Expo mobile app (Eden AI study companion)
 ├── lib/                    # Shared libraries
 │   ├── api-spec/           # OpenAPI spec + Orval codegen config
 │   ├── api-client-react/   # Generated React Query hooks
 │   ├── api-zod/            # Generated Zod schemas from OpenAPI
-│   └── db/                 # Drizzle ORM schema + DB connection
-├── scripts/                # Utility scripts (single workspace package)
-│   └── src/                # Individual .ts scripts, run via `pnpm --filter @workspace/scripts run <script>`
-├── pnpm-workspace.yaml     # pnpm workspace (artifacts/*, lib/*, lib/integrations/*, scripts)
-├── tsconfig.base.json      # Shared TS options (composite, bundler resolution, es2022)
-├── tsconfig.json           # Root TS project references
-└── package.json            # Root package with hoisted devDeps
+│   ├── db/                 # Drizzle ORM schema + DB connection
+│   └── integrations-openai-ai-server/  # Replit AI Integrations OpenAI proxy
+├── scripts/                # Utility scripts
+├── pnpm-workspace.yaml
+├── tsconfig.base.json
+├── tsconfig.json
+└── package.json
 ```
+
+## Eden AI App
+
+A cross-platform Expo mobile app for Class 6–9 students in India.
+
+**Features:**
+- Socratic AI doubt-solving chat (streaming SSE from backend, OpenAI GPT)
+- Smart study planner (AI-generated day-by-day schedule)
+- AI smart notes (generated revision notes with key terms)
+- Progress tracker (Eden Score, subject heatmap, weak area alerts)
+- Weekly WhatsApp reports to parents (planned)
+
+**Tech:**
+- Expo SDK 54, expo-router v6 (file-based routing)
+- React Query (@tanstack/react-query) for data fetching
+- AsyncStorage for auth persistence
+- Inter font family, emerald/forest color theme
+- `KeyboardAvoidingView` from `react-native-keyboard-controller`
+- `useSafeAreaInsets()` for all padding (no hardcoded values)
+
+**DB schema tables:** students, doubt_sessions, study_plans, smart_notes, conversations, messages
+
+**Auth:** Name + password stored in DB (plaintext for now); student session persisted in AsyncStorage.
+
+**API base:** All API calls use `getApiUrl()` from `lib/query-client.ts` which reads `EXPO_PUBLIC_DOMAIN`.
 
 ## TypeScript & Composite Projects
 

@@ -14,3 +14,299 @@ import * as zod from "zod";
 export const HealthCheckResponse = zod.object({
   status: zod.string(),
 });
+
+/**
+ * @summary Create a new student profile
+ */
+export const CreateStudentBody = zod.object({
+  fullName: zod.string(),
+  class: zod.string(),
+  board: zod.string(),
+  schoolName: zod.string(),
+  parentWhatsapp: zod.string(),
+  password: zod.string(),
+});
+
+/**
+ * @summary Get student profile
+ */
+export const GetStudentParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetStudentResponse = zod.object({
+  id: zod.number(),
+  fullName: zod.string(),
+  class: zod.string(),
+  board: zod.string(),
+  schoolName: zod.string(),
+  parentWhatsapp: zod.string(),
+  edenScore: zod.number(),
+  createdAt: zod.date(),
+});
+
+/**
+ * @summary Update student profile
+ */
+export const UpdateStudentParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateStudentBody = zod.object({
+  fullName: zod.string().optional(),
+  class: zod.string().optional(),
+  board: zod.string().optional(),
+  schoolName: zod.string().optional(),
+  parentWhatsapp: zod.string().optional(),
+});
+
+export const UpdateStudentResponse = zod.object({
+  id: zod.number(),
+  fullName: zod.string(),
+  class: zod.string(),
+  board: zod.string(),
+  schoolName: zod.string(),
+  parentWhatsapp: zod.string(),
+  edenScore: zod.number(),
+  createdAt: zod.date(),
+});
+
+/**
+ * @summary Start a Socratic doubt session (streaming)
+ */
+export const CreateDoubtSessionParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const CreateDoubtSessionBody = zod.object({
+  subject: zod.string(),
+  question: zod.string(),
+  conversationHistory: zod
+    .array(
+      zod.object({
+        role: zod.string(),
+        content: zod.string(),
+      }),
+    )
+    .optional(),
+});
+
+/**
+ * @summary Get doubt session history
+ */
+export const GetDoubtHistoryParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetDoubtHistoryResponseItem = zod.object({
+  id: zod.number(),
+  studentId: zod.number(),
+  subject: zod.string(),
+  topic: zod.string(),
+  questionsCount: zod.number(),
+  resolvedAt: zod.date().optional(),
+  createdAt: zod.date(),
+});
+export const GetDoubtHistoryResponse = zod.array(GetDoubtHistoryResponseItem);
+
+/**
+ * @summary Get student study plan
+ */
+export const GetStudyPlanParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetStudyPlanResponse = zod.object({
+  id: zod.number(),
+  studentId: zod.number(),
+  days: zod.array(
+    zod.object({
+      date: zod.string(),
+      subject: zod.string(),
+      topic: zod.string(),
+      durationMinutes: zod.number(),
+      completed: zod.boolean(),
+    }),
+  ),
+  examDate: zod.string().optional(),
+  targetSubject: zod.string().optional(),
+  createdAt: zod.date(),
+});
+
+/**
+ * @summary Generate or regenerate study plan
+ */
+export const GenerateStudyPlanParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GenerateStudyPlanBody = zod.object({
+  examDate: zod.string(),
+  targetSubject: zod.string(),
+  dailyHours: zod.number().optional(),
+});
+
+export const GenerateStudyPlanResponse = zod.object({
+  id: zod.number(),
+  studentId: zod.number(),
+  days: zod.array(
+    zod.object({
+      date: zod.string(),
+      subject: zod.string(),
+      topic: zod.string(),
+      durationMinutes: zod.number(),
+      completed: zod.boolean(),
+    }),
+  ),
+  examDate: zod.string().optional(),
+  targetSubject: zod.string().optional(),
+  createdAt: zod.date(),
+});
+
+/**
+ * @summary Get student progress and Eden Score
+ */
+export const GetStudentProgressParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetStudentProgressResponse = zod.object({
+  edenScore: zod.number(),
+  previousScore: zod.number(),
+  subjectPerformance: zod.array(
+    zod.object({
+      subject: zod.string(),
+      status: zod.enum(["strong", "needs_work", "urgent"]),
+      studyMinutesThisWeek: zod.number(),
+      doubtsAsked: zod.number(),
+      score: zod.number(),
+    }),
+  ),
+  totalStudyMinutesThisWeek: zod.number(),
+  doubtsAskedThisWeek: zod.number(),
+  planFollowedDays: zod.number(),
+  planTotalDays: zod.number(),
+});
+
+/**
+ * @summary Get smart notes for student
+ */
+export const GetNotesParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetNotesQueryParams = zod.object({
+  subject: zod.coerce.string().optional(),
+});
+
+export const GetNotesResponseItem = zod.object({
+  id: zod.number(),
+  studentId: zod.number(),
+  subject: zod.string(),
+  topic: zod.string(),
+  content: zod.string(),
+  keyTerms: zod.array(zod.string()),
+  createdAt: zod.date(),
+});
+export const GetNotesResponse = zod.array(GetNotesResponseItem);
+
+/**
+ * @summary Generate smart note for a topic
+ */
+export const GenerateNoteParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GenerateNoteBody = zod.object({
+  subject: zod.string(),
+  topic: zod.string(),
+});
+
+/**
+ * @summary List all conversations
+ */
+export const ListOpenaiConversationsResponseItem = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  createdAt: zod.date(),
+});
+export const ListOpenaiConversationsResponse = zod.array(
+  ListOpenaiConversationsResponseItem,
+);
+
+/**
+ * @summary Create a new conversation
+ */
+export const CreateOpenaiConversationBody = zod.object({
+  title: zod.string(),
+});
+
+/**
+ * @summary Get conversation with messages
+ */
+export const GetOpenaiConversationParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetOpenaiConversationResponse = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  createdAt: zod.date(),
+  messages: zod.array(
+    zod.object({
+      id: zod.number(),
+      conversationId: zod.number(),
+      role: zod.string(),
+      content: zod.string(),
+      createdAt: zod.date(),
+    }),
+  ),
+});
+
+/**
+ * @summary Delete a conversation
+ */
+export const DeleteOpenaiConversationParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
+ * @summary List messages in a conversation
+ */
+export const ListOpenaiMessagesParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ListOpenaiMessagesResponseItem = zod.object({
+  id: zod.number(),
+  conversationId: zod.number(),
+  role: zod.string(),
+  content: zod.string(),
+  createdAt: zod.date(),
+});
+export const ListOpenaiMessagesResponse = zod.array(
+  ListOpenaiMessagesResponseItem,
+);
+
+/**
+ * @summary Send a text message and receive a streaming text response
+ */
+export const SendOpenaiMessageParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const SendOpenaiMessageBody = zod.object({
+  content: zod.string(),
+});
+
+/**
+ * @summary Generate an image from a text prompt
+ */
+export const GenerateOpenaiImageBody = zod.object({
+  prompt: zod.string(),
+  size: zod.enum(["1024x1024", "512x512", "256x256"]).optional(),
+});
+
+export const GenerateOpenaiImageResponse = zod.object({
+  b64_json: zod.string(),
+});
