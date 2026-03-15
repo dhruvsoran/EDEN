@@ -3,15 +3,12 @@ import { Tabs } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { SymbolView } from "expo-symbols";
 import React from "react";
-import { Platform, StyleSheet, View, useColorScheme } from "react-native";
-import Colors from "@/constants/colors";
+import { Platform, StyleSheet, View } from "react-native";
+import { useColors } from "@/hooks/useColors";
 
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === "dark";
+  const C = useColors();
   const isIOS = Platform.OS === "ios";
-  const isWeb = Platform.OS === "web";
-  const C = Colors.light;
 
   return (
     <Tabs
@@ -21,17 +18,29 @@ export default function TabLayout() {
         headerShown: false,
         tabBarStyle: {
           position: "absolute",
-          backgroundColor: isIOS ? "transparent" : "#fff",
+          backgroundColor: isIOS ? "transparent" : C.surface,
           borderTopWidth: 0,
           elevation: 0,
           shadowOpacity: 0,
-          ...(isWeb ? { height: 70 } : {}),
         },
         tabBarBackground: () =>
           isIOS ? (
-            <BlurView intensity={90} tint="light" style={StyleSheet.absoluteFill} />
+            <BlurView
+              intensity={90}
+              tint={C.isDark ? "dark" : "light"}
+              style={StyleSheet.absoluteFill}
+            />
           ) : (
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: "#fff", borderTopWidth: 0.5, borderTopColor: C.borderLight }]} />
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  backgroundColor: C.surface,
+                  borderTopWidth: 0.5,
+                  borderTopColor: C.border,
+                },
+              ]}
+            />
           ),
         tabBarLabelStyle: {
           fontSize: 10,
@@ -48,7 +57,7 @@ export default function TabLayout() {
         options={{
           title: "Home",
           tabBarIcon: ({ color, focused }) =>
-            Platform.OS === "ios" ? (
+            isIOS ? (
               <SymbolView name={focused ? "house.fill" : "house"} tintColor={color} size={24} />
             ) : (
               <Feather name="home" size={22} color={color} />
@@ -60,7 +69,7 @@ export default function TabLayout() {
         options={{
           title: "Ask Eden",
           tabBarIcon: ({ color, focused }) =>
-            Platform.OS === "ios" ? (
+            isIOS ? (
               <SymbolView name={focused ? "message.fill" : "message"} tintColor={color} size={24} />
             ) : (
               <Feather name="message-circle" size={22} color={color} />
@@ -72,7 +81,7 @@ export default function TabLayout() {
         options={{
           title: "Planner",
           tabBarIcon: ({ color, focused }) =>
-            Platform.OS === "ios" ? (
+            isIOS ? (
               <SymbolView name={focused ? "calendar.fill" : "calendar"} tintColor={color} size={24} />
             ) : (
               <Feather name="calendar" size={22} color={color} />
@@ -83,8 +92,8 @@ export default function TabLayout() {
         name="notes"
         options={{
           title: "Notes",
-          tabBarIcon: ({ color, focused }) =>
-            Platform.OS === "ios" ? (
+          tabBarIcon: ({ color }) =>
+            isIOS ? (
               <SymbolView name="note.text" tintColor={color} size={24} />
             ) : (
               <Feather name="book-open" size={22} color={color} />
@@ -96,10 +105,22 @@ export default function TabLayout() {
         options={{
           title: "Progress",
           tabBarIcon: ({ color, focused }) =>
-            Platform.OS === "ios" ? (
+            isIOS ? (
               <SymbolView name={focused ? "chart.bar.fill" : "chart.bar"} tintColor={color} size={24} />
             ) : (
               <Feather name="activity" size={22} color={color} />
+            ),
+        }}
+      />
+      <Tabs.Screen
+        name="settings"
+        options={{
+          title: "Settings",
+          tabBarIcon: ({ color, focused }) =>
+            isIOS ? (
+              <SymbolView name={focused ? "gearshape.fill" : "gearshape"} tintColor={color} size={24} />
+            ) : (
+              <Feather name="settings" size={22} color={color} />
             ),
         }}
       />

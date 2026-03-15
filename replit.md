@@ -45,15 +45,22 @@ A cross-platform Expo mobile app for Class 6–9 students in India.
 - Smart study planner (AI-generated day-by-day schedule)
 - AI smart notes (generated revision notes with key terms)
 - Progress tracker (Eden Score, subject heatmap, weak area alerts)
+- Settings tab: profile editor, dark mode toggle, logout, account info
+- Dark mode: full theme support via `ThemeContext` + `useColors()` hook, persisted in AsyncStorage
 - Weekly WhatsApp reports to parents (planned)
+
+**6 Tabs:** Home, Ask Eden, Planner, Notes, Progress, Settings
 
 **Tech:**
 - Expo SDK 54, expo-router v6 (file-based routing)
 - React Query (@tanstack/react-query) for data fetching
-- AsyncStorage for auth persistence
-- Inter font family, emerald/forest color theme
+- AsyncStorage for auth persistence + theme persistence
+- Inter font family, emerald/forest color theme (light + dark variants)
+- `ThemeProvider` in `_layout.tsx` wraps whole app; `useColors()` returns theme-aware `AppColors` object
 - `KeyboardAvoidingView` from `react-native-keyboard-controller`
 - `useSafeAreaInsets()` for all padding (no hardcoded values)
+- Inline error messages instead of `Alert.alert` (which fails silently on Expo web)
+- Planner default exam date: 30 days out; visible form validation errors
 
 **DB schema tables:** students, doubt_sessions, study_plans, smart_notes, conversations, messages
 
