@@ -5,7 +5,6 @@ import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
   Platform,
-  Pressable,
   ScrollView,
   Text,
   View,
@@ -14,19 +13,18 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useStudent } from "@/context/StudentContext";
 import { getApiUrl } from "@/lib/query-client";
+import { SpringButton } from "@/components/SpringButton";
+import { GlassCard } from "@/components/GlassCard";
+import { FlameStreak } from "@/components/FlameStreak";
 
 type Progress = {
   edenScore: number;
   previousScore: number;
-  subjectPerformance: Array<{
-    subject: string;
-    status: string;
-    studyMinutesThisWeek: number;
-    doubtsAsked: number;
-  }>;
+  subjectPerformance: Array<{ subject: string; status: string; doubtsAsked: number; }>;
   doubtsAskedThisWeek: number;
   planFollowedDays: number;
   planTotalDays: number;
+  streakDays: number;
 };
 
 export default function HomeScreen() {
@@ -51,6 +49,7 @@ export default function HomeScreen() {
   const scoreChange = progress ? progress.edenScore - progress.previousScore : 0;
   const urgentSubjects = progress?.subjectPerformance.filter(s => s.status === "urgent") ?? [];
   const weakSubjects = progress?.subjectPerformance.filter(s => s.status === "needs_work") ?? [];
+  const streak = progress?.streakDays ?? 0;
 
   const greeting = (() => {
     const h = new Date().getHours();
@@ -69,11 +68,8 @@ export default function HomeScreen() {
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{ paddingBottom: 110 }}
     >
-      {/* Header */}
-      <LinearGradient
-        colors={[C.forest, C.forestMid]}
-        style={{ paddingTop: topPad + 16, paddingHorizontal: 20, paddingBottom: 24 }}
-      >
+      {/* Header gradient */}
+      <LinearGradient colors={[C.forest, C.forestMid]} style={{ paddingTop: topPad + 16, paddingHorizontal: 20, paddingBottom: 24 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 20 }}>
           <View>
             <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.55)" }}>{greeting}</Text>
@@ -82,19 +78,22 @@ export default function HomeScreen() {
             </Text>
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {/* Streak badge */}
+            {streak > 0 && (
+              <GlassCard intensity={15} borderRadius={12} style={{ paddingHorizontal: 10, paddingVertical: 6 }}>
+                <FlameStreak streak={streak} color="#FF9500" size="sm" />
+              </GlassCard>
+            )}
             {className && (
               <View style={{ backgroundColor: "rgba(0,168,107,0.2)", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: "rgba(0,168,107,0.3)" }}>
                 <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: C.tintLight }}>{className}</Text>
               </View>
             )}
-            <View style={{ backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }}>
-              <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: "rgba(255,255,255,0.7)" }}>{boardName}</Text>
-            </View>
           </View>
         </View>
 
-        {/* Score card */}
-        <View style={{ backgroundColor: "rgba(255,255,255,0.08)", borderRadius: 18, padding: 18, borderWidth: 1, borderColor: "rgba(255,255,255,0.1)", flexDirection: "row", alignItems: "center", gap: 16 }}>
+        {/* Score card — glassmorphism */}
+        <GlassCard intensity={15} borderRadius={18} style={{ padding: 18, flexDirection: "row", alignItems: "center", gap: 16 }}>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: "rgba(255,255,255,0.6)" }}>Eden Score</Text>
             <Text style={{ fontSize: 42, fontFamily: "Inter_700Bold", color: "#fff", lineHeight: 48 }}>
@@ -113,21 +112,17 @@ export default function HomeScreen() {
             </View>
             <Text style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", fontFamily: "Inter_400Regular" }}>/100</Text>
           </View>
-        </View>
+        </GlassCard>
       </LinearGradient>
 
-      {/* EXAM PREDICTOR banner */}
-      <Pressable
+      {/* EXAM PREDICTOR banner — spring animated */}
+      <SpringButton
         onPress={() => {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
           router.push("/exam-predictor" as any);
         }}
-        style={({ pressed }) => [{
-          margin: 16,
-          borderRadius: 20,
-          overflow: "hidden",
-          opacity: pressed ? 0.9 : 1,
-        }]}
+        scaleDown={0.97}
+        style={{ margin: 16, borderRadius: 20, overflow: "hidden" }}
       >
         <LinearGradient
           colors={["#C0392B", "#E84545", "#FF6B6B"]}
@@ -146,14 +141,14 @@ export default function HomeScreen() {
               </View>
             </View>
             <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", lineHeight: 17 }}>
-              AI analyses {className} {boardName} PYQs from last 8 years and predicts likely exam questions
+              AI analyses {className} {boardName} PYQs · Predict likely questions
             </Text>
           </View>
           <Feather name="chevron-right" size={20} color="rgba(255,255,255,0.7)" />
         </LinearGradient>
-      </Pressable>
+      </SpringButton>
 
-      {/* Quick actions */}
+      {/* Quick actions — spring buttons */}
       <View style={{ paddingHorizontal: 16 }}>
         <Text style={{ fontSize: 17, fontFamily: "Inter_700Bold", color: C.text, marginBottom: 14, letterSpacing: -0.3 }}>Quick Access</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
@@ -163,15 +158,10 @@ export default function HomeScreen() {
             { icon: "book-open", label: "My Notes", color: C.warn, bg: C.warnLight, route: "/(tabs)/notes" },
             { icon: "activity", label: "Progress", color: C.sage, bg: C.isDark ? "#1A2D22" : "#E8F0EB", route: "/(tabs)/progress" },
           ].map((item) => (
-            <Pressable
+            <SpringButton
               key={item.label}
-              style={({ pressed }) => [{
-                width: "47%",
-                backgroundColor: item.bg,
-                borderRadius: 18,
-                padding: 18,
-                gap: 12,
-              }, pressed && { opacity: 0.8, transform: [{ scale: 0.96 }] }]}
+              scaleDown={0.93}
+              style={{ width: "47%", backgroundColor: item.bg, borderRadius: 18, padding: 18, gap: 12 }}
               onPress={() => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 router.push(item.route as any);
@@ -181,31 +171,31 @@ export default function HomeScreen() {
                 <Feather name={item.icon as any} size={22} color={item.color} />
               </View>
               <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: item.color }}>{item.label}</Text>
-            </Pressable>
+            </SpringButton>
           ))}
         </View>
       </View>
 
-      {/* Personalised class banner */}
+      {/* Personalised class info */}
       {student && (
-        <View style={{ marginHorizontal: 16, marginTop: 20, backgroundColor: C.surface, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: C.border, flexDirection: "row", alignItems: "center", gap: 14 }}>
+        <GlassCard intensity={15} borderRadius={18} style={{ marginHorizontal: 16, marginTop: 20, padding: 16, flexDirection: "row", alignItems: "center", gap: 14 }}>
           <View style={{ width: 48, height: 48, borderRadius: 14, backgroundColor: C.blueLight, alignItems: "center", justifyContent: "center" }}>
             <Feather name="book" size={22} color={C.blue} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: C.text }}>Personalised for {className}</Text>
             <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.textMuted, lineHeight: 17, marginTop: 2 }}>
-              All doubts, notes, and plans are tailored to the {boardName} {className} syllabus.
+              All doubts, notes, and plans tailored to {boardName} {className} syllabus.
             </Text>
           </View>
-        </View>
+        </GlassCard>
       )}
 
       {/* Weak area alert */}
       {(urgentSubjects.length > 0 || weakSubjects.length > 0) && (
         <View style={{ paddingHorizontal: 16, marginTop: 20 }}>
           <Text style={{ fontSize: 17, fontFamily: "Inter_700Bold", color: C.text, marginBottom: 14, letterSpacing: -0.3 }}>Needs Attention</Text>
-          <View style={{ backgroundColor: C.urgentLight, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: C.urgent + "30", gap: 10 }}>
+          <GlassCard intensity={15} borderRadius={16} style={{ padding: 16, gap: 10 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
               <Feather name="alert-triangle" size={16} color={C.urgent} />
               <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: C.urgent }}>Focus Areas</Text>
@@ -224,23 +214,23 @@ export default function HomeScreen() {
                 <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: C.warn }}>Needs work</Text>
               </View>
             ))}
-          </View>
+          </GlassCard>
         </View>
       )}
 
-      {/* Stats */}
+      {/* This week stats */}
       <View style={{ paddingHorizontal: 16, marginTop: 20 }}>
         <Text style={{ fontSize: 17, fontFamily: "Inter_700Bold", color: C.text, marginBottom: 14, letterSpacing: -0.3 }}>This Week</Text>
         <View style={{ flexDirection: "row", gap: 12 }}>
           {[
             { val: String(progress?.doubtsAskedThisWeek ?? 0), label: "Doubts asked" },
             { val: `${progress?.planFollowedDays ?? 0}/${progress?.planTotalDays ?? 7}`, label: "Plan followed" },
-            { val: student?.board ?? "CBSE", label: "Board" },
+            { val: boardName, label: "Board" },
           ].map(item => (
-            <View key={item.label} style={{ flex: 1, backgroundColor: C.surface, borderRadius: 16, padding: 16, alignItems: "center", gap: 4, borderWidth: 1, borderColor: C.borderLight }}>
+            <GlassCard key={item.label} intensity={15} borderRadius={16} style={{ flex: 1, padding: 16, alignItems: "center", gap: 4 }}>
               <Text style={{ fontSize: 18, fontFamily: "Inter_700Bold", color: C.text }}>{item.val}</Text>
               <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: C.textMuted, textAlign: "center" }}>{item.label}</Text>
-            </View>
+            </GlassCard>
           ))}
         </View>
       </View>

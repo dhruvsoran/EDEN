@@ -14,6 +14,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useStudent } from "@/context/StudentContext";
 import { getApiUrl } from "@/lib/query-client";
+import { FlameStreak } from "@/components/FlameStreak";
+import { GlassCard } from "@/components/GlassCard";
 
 type SubjectPerf = {
   subject: string;
@@ -31,6 +33,7 @@ type Progress = {
   doubtsAskedThisWeek: number;
   planFollowedDays: number;
   planTotalDays: number;
+  streakDays: number;
 };
 
 export default function ProgressScreen() {
@@ -43,9 +46,7 @@ export default function ProgressScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    fetchProgress();
-  }, [student]);
+  useEffect(() => { fetchProgress(); }, [student]);
 
   async function fetchProgress() {
     if (!student) return;
@@ -78,6 +79,7 @@ export default function ProgressScreen() {
   const scoreChange = progress ? progress.edenScore - progress.previousScore : 0;
   const totalHours = Math.floor((progress?.totalStudyMinutesThisWeek ?? 0) / 60);
   const totalMins = (progress?.totalStudyMinutesThisWeek ?? 0) % 60;
+  const streak = progress?.streakDays ?? 0;
 
   return (
     <ScrollView
@@ -87,13 +89,20 @@ export default function ProgressScreen() {
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.tint} />}
     >
-      {/* Header gradient */}
+      {/* Header with glassmorphism overlay */}
       <LinearGradient
         colors={[C.forest, C.forestMid]}
         style={{ paddingTop: topPad + 12, paddingHorizontal: 20, paddingBottom: 28 }}
       >
-        <Text style={{ fontSize: 24, fontFamily: "Inter_700Bold", color: "#fff", letterSpacing: -0.5, marginBottom: 20 }}>Progress</Text>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+          <Text style={{ fontSize: 24, fontFamily: "Inter_700Bold", color: "#fff", letterSpacing: -0.5 }}>Progress</Text>
+          {/* Flame streak */}
+          <GlassCard intensity={20} borderRadius={14} style={{ paddingHorizontal: 14, paddingVertical: 9 }}>
+            <FlameStreak streak={streak} color="#FF9500" size="sm" />
+          </GlassCard>
+        </View>
 
+        {/* Score */}
         <View style={{ alignItems: "center", marginBottom: 16 }}>
           <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: "rgba(255,255,255,0.6)", textTransform: "uppercase", letterSpacing: 0.5 }}>Eden Score</Text>
           <Text style={{ fontSize: 72, fontFamily: "Inter_700Bold", color: "#fff", lineHeight: 80, letterSpacing: -2 }}>
@@ -121,6 +130,21 @@ export default function ProgressScreen() {
         </View>
       ) : (
         <>
+          {/* Streak card */}
+          {streak > 0 && (
+            <GlassCard style={{ marginHorizontal: 16, marginTop: 16, padding: 18, flexDirection: "row", alignItems: "center", gap: 16 }} intensity={20}>
+              <FlameStreak streak={streak} color="#FF6B00" size="lg" />
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: C.text }}>
+                  {streak === 1 ? "First day! Keep going 🔥" : `${streak}-day streak! Amazing!`}
+                </Text>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.textMuted, marginTop: 2 }}>
+                  Complete today's plan to keep the flame alive
+                </Text>
+              </View>
+            </GlassCard>
+          )}
+
           {/* Stats grid */}
           <View style={{ flexDirection: "row", padding: 16, gap: 12 }}>
             {[
@@ -128,11 +152,11 @@ export default function ProgressScreen() {
               { icon: "message-circle", label: "Doubts asked", val: String(progress?.doubtsAskedThisWeek ?? 0), color: C.blue },
               { icon: "check-square", label: "Plan days", val: `${progress?.planFollowedDays ?? 0}/${progress?.planTotalDays ?? 7}`, color: C.warn },
             ].map(item => (
-              <View key={item.label} style={{ flex: 1, backgroundColor: C.surface, borderRadius: 18, padding: 14, alignItems: "center", gap: 6, borderWidth: 1, borderColor: C.borderLight }}>
+              <GlassCard key={item.label} intensity={15} borderRadius={18} style={{ flex: 1, padding: 14, alignItems: "center", gap: 6 }}>
                 <Feather name={item.icon as any} size={20} color={item.color} />
                 <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: C.text }}>{item.val}</Text>
                 <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: C.textMuted, textAlign: "center" }}>{item.label}</Text>
-              </View>
+              </GlassCard>
             ))}
           </View>
 
@@ -140,13 +164,13 @@ export default function ProgressScreen() {
           <View style={{ paddingHorizontal: 16, marginBottom: 24 }}>
             <Text style={{ fontSize: 17, fontFamily: "Inter_700Bold", color: C.text, letterSpacing: -0.3, marginBottom: 14 }}>Subject Performance</Text>
             {!progress?.subjectPerformance?.length ? (
-              <View style={{ backgroundColor: C.surface, borderRadius: 16, padding: 20, alignItems: "center", borderWidth: 1, borderColor: C.borderLight }}>
+              <GlassCard intensity={15} borderRadius={16} style={{ padding: 20, alignItems: "center" }}>
                 <Text style={{ color: C.textMuted, fontFamily: "Inter_400Regular", fontSize: 14 }}>Ask doubts to see your subject performance</Text>
-              </View>
+              </GlassCard>
             ) : (
               <View style={{ gap: 10 }}>
                 {progress.subjectPerformance.map(perf => (
-                  <View key={perf.subject} style={{ flexDirection: "row", alignItems: "center", backgroundColor: C.surface, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: C.borderLight, gap: 12 }}>
+                  <GlassCard key={perf.subject} intensity={15} borderRadius={14} style={{ padding: 14, flexDirection: "row", alignItems: "center", gap: 12 }}>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 10, width: 130 }}>
                       <Feather name="book" size={16} color={statusColor(perf.status)} />
                       <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: C.text }}>{perf.subject}</Text>
@@ -161,7 +185,7 @@ export default function ProgressScreen() {
                         </Text>
                       </View>
                     </View>
-                  </View>
+                  </GlassCard>
                 ))}
               </View>
             )}
@@ -171,7 +195,7 @@ export default function ProgressScreen() {
           {progress?.subjectPerformance.some(s => s.status === "urgent" || s.status === "needs_work") && (
             <View style={{ paddingHorizontal: 16, marginBottom: 24 }}>
               <Text style={{ fontSize: 17, fontFamily: "Inter_700Bold", color: C.text, letterSpacing: -0.3, marginBottom: 14 }}>Eden's Advice</Text>
-              <View style={{ backgroundColor: C.successLight, borderRadius: 16, padding: 16, gap: 10, borderWidth: 1, borderColor: C.tint + "25" }}>
+              <GlassCard intensity={20} borderRadius={16} style={{ padding: 16, gap: 10 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
                   <Feather name="feather" size={16} color={C.tint} />
                   <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: C.tintDark }}>Focus this week on:</Text>
@@ -186,7 +210,7 @@ export default function ProgressScreen() {
                       </Text>
                     </View>
                   ))}
-              </View>
+              </GlassCard>
             </View>
           )}
         </>

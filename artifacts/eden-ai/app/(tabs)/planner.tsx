@@ -3,9 +3,7 @@ import * as Haptics from "expo-haptics";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  FlatList,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,11 +14,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useStudent } from "@/context/StudentContext";
 import { getApiUrl } from "@/lib/query-client";
+import { SpringButton } from "@/components/SpringButton";
+import { GlassCard } from "@/components/GlassCard";
+import { Confetti } from "@/components/Confetti";
 
 type PlanDay = {
   date: string;
   subject: string;
   topic: string;
+  tip?: string;
   durationMinutes: number;
   completed: boolean;
 };
@@ -57,6 +59,7 @@ export default function PlannerScreen() {
   const [targetSubject, setTargetSubject] = useState("Maths");
   const [dailyHours, setDailyHours] = useState("2");
   const [error, setError] = useState("");
+  const [showConfetti, setShowConfetti] = useState(false);
 
   useEffect(() => {
     fetchPlan();
@@ -76,10 +79,7 @@ export default function PlannerScreen() {
 
   async function generatePlan() {
     setError("");
-    if (!student) {
-      setError("You need to be logged in.");
-      return;
-    }
+    if (!student) { setError("You need to be logged in."); return; }
     const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
     if (!examDate.trim() || !dateRegex.test(examDate.trim())) {
       setError("Please enter a valid exam date in YYYY-MM-DD format (e.g. 2026-05-15).");
@@ -88,7 +88,6 @@ export default function PlannerScreen() {
     setGenerating(true);
     try {
       const body = { examDate: examDate.trim(), targetSubject, dailyHours: parseFloat(dailyHours) || 2 };
-      console.log("Generating plan:", body, getApiUrl());
       const res = await fetch(`${getApiUrl()}api/eden/students/${student.id}/study-plan`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -98,13 +97,13 @@ export default function PlannerScreen() {
         const p = await res.json();
         setPlan(p);
         setShowCreate(false);
+        setShowConfetti(true);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       } else {
         const err = await res.json().catch(() => ({}));
         setError(err.error || `Server error (${res.status}).`);
       }
     } catch (e: any) {
-      console.error("Generate plan error:", e);
       setError("Network error — couldn't reach the server. Please try again.");
     }
     setGenerating(false);
@@ -113,7 +112,13 @@ export default function PlannerScreen() {
   async function toggleDay(index: number, completed: boolean) {
     if (!student || !plan) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setPlan(prev => prev ? { ...prev, days: prev.days.map((d, i) => i === index ? { ...d, completed } : d) } : prev);
+    setPlan(prev =>
+      prev ? { ...prev, days: prev.days.map((d, i) => i === index ? { ...d, completed } : d) } : prev
+    );
+    if (completed) {
+      setShowConfetti(true);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
     try {
       await fetch(`${getApiUrl()}api/eden/students/${student.id}/study-plan/days/${index}`, {
         method: "PATCH",
@@ -129,24 +134,33 @@ export default function PlannerScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.background }}>
+      {/* Confetti overlay */}
+      <Confetti visible={showConfetti} onDone={() => setShowConfetti(false)} />
+
       {/* Header */}
-      <View style={{ paddingTop: topPad + 12, paddingHorizontal: 20, paddingBottom: 14, backgroundColor: C.surface, borderBottomWidth: 1, borderBottomColor: C.border, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Text style={{ fontSize: 24, fontFamily: "Inter_700Bold", color: C.text, letterSpacing: -0.5 }}>Study Planner</Text>
-        <Pressable
+      <GlassCard
+        borderRadius={0}
+        borderWidth={0}
+        style={{ paddingTop: topPad + 12, paddingHorizontal: 20, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: C.border, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+      >
+        <View>
+          <Text style={{ fontSize: 24, fontFamily: "Inter_700Bold", color: C.text, letterSpacing: -0.5 }}>Study Planner</Text>
+          {plan && <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.textMuted, marginTop: 2 }}>{completedCount}/{totalCount} days complete</Text>}
+        </View>
+        <SpringButton
           onPress={() => { setShowCreate(!showCreate); setError(""); }}
-          style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: C.successLight, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: C.tint + "30" }}
+          style={{ width: 42, height: 42, borderRadius: 13, backgroundColor: C.successLight, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: C.tint + "30" }}
         >
           <Feather name={showCreate ? "x" : "plus"} size={18} color={C.tint} />
-        </Pressable>
-      </View>
+        </SpringButton>
+      </GlassCard>
 
       <ScrollView contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
-        {/* Create form */}
+        {/* Create form — glassmorphism card */}
         {showCreate && (
-          <View style={[styles.card, { margin: 16, backgroundColor: C.surface, borderColor: C.border }]}>
+          <GlassCard style={{ margin: 16, padding: 20 }} intensity={35}>
             <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: C.text, marginBottom: 18 }}>Create Study Plan</Text>
 
-            {/* Exam date */}
             <View style={styles.fieldGroup}>
               <Text style={[styles.label, { color: C.textSecondary }]}>Exam Date</Text>
               <TextInput
@@ -162,39 +176,38 @@ export default function PlannerScreen() {
               </Text>
             </View>
 
-            {/* Subject */}
             <View style={styles.fieldGroup}>
               <Text style={[styles.label, { color: C.textSecondary }]}>Focus Subject</Text>
               <View style={styles.chipRow}>
                 {SUBJECTS.map(s => (
-                  <Pressable
+                  <SpringButton
                     key={s}
+                    scaleDown={0.9}
                     style={[styles.chip, { backgroundColor: C.backgroundSecondary, borderColor: C.border }, targetSubject === s && { backgroundColor: C.tint, borderColor: C.tint }]}
                     onPress={() => setTargetSubject(s)}
                   >
                     <Text style={[styles.chipText, { color: C.textSecondary }, targetSubject === s && { color: "#fff" }]}>{s}</Text>
-                  </Pressable>
+                  </SpringButton>
                 ))}
               </View>
             </View>
 
-            {/* Hours */}
             <View style={styles.fieldGroup}>
               <Text style={[styles.label, { color: C.textSecondary }]}>Daily Study Hours</Text>
               <View style={[styles.chipRow, { flexWrap: "nowrap" }]}>
                 {HOURS.map(h => (
-                  <Pressable
+                  <SpringButton
                     key={h}
-                    style={[styles.chip, { backgroundColor: C.backgroundSecondary, borderColor: C.border }, dailyHours === h && { backgroundColor: C.tint, borderColor: C.tint }]}
+                    scaleDown={0.88}
+                    style={[styles.chip, { backgroundColor: C.backgroundSecondary, borderColor: C.border, flex: 1, alignItems: "center" }, dailyHours === h && { backgroundColor: C.tint, borderColor: C.tint }]}
                     onPress={() => setDailyHours(h)}
                   >
                     <Text style={[styles.chipText, { color: C.textSecondary }, dailyHours === h && { color: "#fff" }]}>{h}h</Text>
-                  </Pressable>
+                  </SpringButton>
                 ))}
               </View>
             </View>
 
-            {/* Error */}
             {error.length > 0 && (
               <View style={[styles.errorBox, { backgroundColor: C.urgentLight, borderColor: C.urgent + "40" }]}>
                 <Feather name="alert-circle" size={14} color={C.urgent} />
@@ -202,11 +215,11 @@ export default function PlannerScreen() {
               </View>
             )}
 
-            {/* Button */}
-            <Pressable
+            <SpringButton
               style={[styles.genBtn, { backgroundColor: C.tint }, generating && { opacity: 0.7 }]}
               onPress={generatePlan}
               disabled={generating}
+              scaleDown={0.96}
             >
               {generating ? (
                 <ActivityIndicator color="#fff" />
@@ -216,8 +229,8 @@ export default function PlannerScreen() {
                   <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" }}>Generate Plan</Text>
                 </>
               )}
-            </Pressable>
-          </View>
+            </SpringButton>
+          </GlassCard>
         )}
 
         {loading ? (
@@ -235,10 +248,10 @@ export default function PlannerScreen() {
         ) : (
           <>
             {/* Progress */}
-            <View style={[styles.card, { margin: 16, backgroundColor: C.surface, borderColor: C.border }]}>
+            <GlassCard style={{ margin: 16, padding: 20 }} intensity={25}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                 <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: C.text }}>Plan Progress</Text>
-                <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: C.tint }}>{completedCount}/{totalCount} days</Text>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: C.tint }}>{completedCount}/{totalCount}</Text>
               </View>
               <View style={{ height: 8, backgroundColor: C.borderLight, borderRadius: 4, overflow: "hidden" }}>
                 <View style={{ height: "100%", backgroundColor: C.tint, borderRadius: 4, width: totalCount > 0 ? `${(completedCount / totalCount) * 100}%` : "0%" }} />
@@ -248,19 +261,19 @@ export default function PlannerScreen() {
                   🎯 {plan.targetSubject} · Exam on {plan.examDate}
                 </Text>
               )}
-            </View>
+            </GlassCard>
 
-            {/* Days */}
             {plan.days.map((day, idx) => {
               const isToday = day.date === today;
               return (
-                <Pressable
+                <SpringButton
                   key={idx}
                   onPress={() => toggleDay(idx, !day.completed)}
+                  scaleDown={0.97}
                   style={[
                     styles.dayCard,
                     { backgroundColor: C.surface, borderColor: isToday ? C.tint : C.border },
-                    day.completed && { opacity: 0.6, backgroundColor: C.backgroundSecondary },
+                    day.completed && { opacity: 0.55, backgroundColor: C.backgroundSecondary },
                   ]}
                 >
                   <View style={[styles.dayCheck, { borderColor: day.completed ? C.tint : C.border }, day.completed && { backgroundColor: C.tint }]}>
@@ -276,15 +289,23 @@ export default function PlannerScreen() {
                           <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: C.tint }}>Today</Text>
                         </View>
                       )}
+                      {day.completed && (
+                        <View style={{ backgroundColor: C.successLight, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+                          <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: C.tint }}>Done ✓</Text>
+                        </View>
+                      )}
                     </View>
                     <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: C.text }}>{day.subject}</Text>
                     <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: C.textSecondary }}>{day.topic}</Text>
+                    {day.tip && (
+                      <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: C.tint, marginTop: 2 }}>💡 {day.tip}</Text>
+                    )}
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 }}>
                       <Feather name="clock" size={11} color={C.textMuted} />
                       <Text style={{ fontSize: 11, color: C.textMuted, fontFamily: "Inter_400Regular" }}>{day.durationMinutes} min</Text>
                     </View>
                   </View>
-                </Pressable>
+                </SpringButton>
               );
             })}
           </>
@@ -295,11 +316,6 @@ export default function PlannerScreen() {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: 20,
-    padding: 20,
-    borderWidth: 1,
-  },
   fieldGroup: { gap: 8, marginBottom: 16 },
   label: { fontSize: 12, fontFamily: "Inter_600SemiBold", letterSpacing: 0.3 },
   input: {
@@ -335,20 +351,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
   },
-  empty: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingTop: 80,
-    gap: 12,
-    paddingHorizontal: 40,
-  },
-  emptyIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 24,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  empty: { alignItems: "center", justifyContent: "center", paddingTop: 80, gap: 12, paddingHorizontal: 40 },
+  emptyIcon: { width: 72, height: 72, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   emptyTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold" },
   emptyDesc: { fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center" },
   dayCard: {

@@ -5,17 +5,26 @@ import React, { useRef, useState } from "react";
 import {
   FlatList,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSequence,
+  withTiming,
+  Easing,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useStudent } from "@/context/StudentContext";
 import { getApiUrl } from "@/lib/query-client";
+import { SpringButton } from "@/components/SpringButton";
+import { GlassCard } from "@/components/GlassCard";
+import { ShakeView, ShakeViewRef } from "@/components/ShakeView";
 
 type Message = {
   id: string;
@@ -30,11 +39,11 @@ function makeId() { return `m-${Date.now()}-${++msgCounter}`; }
 function TypingDots({ C }: { C: any }) {
   return (
     <View style={{ paddingHorizontal: 16, paddingVertical: 4, alignItems: "flex-start" }}>
-      <View style={{ backgroundColor: C.backgroundSecondary, borderRadius: 16, borderBottomLeftRadius: 4, paddingHorizontal: 14, paddingVertical: 12, flexDirection: "row", gap: 5, alignItems: "center" }}>
+      <GlassCard intensity={20} borderRadius={16} style={{ paddingHorizontal: 14, paddingVertical: 12, flexDirection: "row", gap: 5, alignItems: "center" }}>
         {[0, 1, 2].map(i => (
-          <View key={i} style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: C.textMuted, opacity: 0.6 }} />
+          <View key={i} style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: "#7A9686", opacity: 0.6 }} />
         ))}
-      </View>
+      </GlassCard>
     </View>
   );
 }
@@ -48,21 +57,15 @@ function MessageBubble({ msg, C }: { msg: Message; C: any }) {
           <Feather name="feather" size={14} color={C.tint} />
         </View>
       )}
-      <View style={{
-        maxWidth: "78%",
-        borderRadius: 18,
-        paddingHorizontal: 14,
-        paddingVertical: 11,
-        backgroundColor: isUser ? C.tint : C.surface,
-        borderBottomRightRadius: isUser ? 4 : 18,
-        borderBottomLeftRadius: isUser ? 18 : 4,
-        borderWidth: isUser ? 0 : 1,
-        borderColor: C.borderLight,
-      }}>
-        <Text style={{ fontSize: 15, lineHeight: 22, fontFamily: "Inter_400Regular", color: isUser ? "#fff" : C.text }}>
-          {msg.content}
-        </Text>
-      </View>
+      {isUser ? (
+        <View style={{ maxWidth: "78%", borderRadius: 18, paddingHorizontal: 14, paddingVertical: 11, backgroundColor: C.tint, borderBottomRightRadius: 4 }}>
+          <Text style={{ fontSize: 15, lineHeight: 22, fontFamily: "Inter_400Regular", color: "#fff" }}>{msg.content}</Text>
+        </View>
+      ) : (
+        <GlassCard intensity={25} borderRadius={18} style={{ maxWidth: "78%", paddingHorizontal: 14, paddingVertical: 11, borderBottomLeftRadius: 4 }}>
+          <Text style={{ fontSize: 15, lineHeight: 22, fontFamily: "Inter_400Regular", color: C.text }}>{msg.content}</Text>
+        </GlassCard>
+      )}
     </View>
   );
 }
@@ -72,6 +75,7 @@ export default function ChatScreen() {
   const { student } = useStudent();
   const C = useColors();
   const inputRef = useRef<TextInput>(null);
+  const inputShakeRef = useRef<ShakeViewRef>(null);
 
   const [messages, setMessages] = useState<Message[]>([{
     id: makeId(),
@@ -88,7 +92,14 @@ export default function ChatScreen() {
 
   async function handleSend() {
     const text = input.trim();
-    if (!text || isStreaming || !student) return;
+    if (isStreaming) return;
+    if (!text) {
+      inputShakeRef.current?.shake();
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      return;
+    }
+    if (!student) return;
+
     setInput("");
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
@@ -161,8 +172,8 @@ export default function ChatScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.background }}>
-      {/* Header */}
-      <View style={{ paddingTop: topPad + 10, paddingHorizontal: 20, paddingBottom: 12, backgroundColor: C.surface, borderBottomWidth: 1, borderBottomColor: C.border }}>
+      {/* Header — glassmorphism */}
+      <GlassCard borderRadius={0} borderWidth={0} style={{ paddingTop: topPad + 10, paddingHorizontal: 20, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: C.border }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.successLight, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: C.tint + "40" }}>
             <Feather name="feather" size={18} color={C.tint} />
@@ -172,7 +183,7 @@ export default function ChatScreen() {
             <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.textMuted }}>Socratic study companion</Text>
           </View>
         </View>
-      </View>
+      </GlassCard>
 
       {/* Subject selector */}
       <View style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: C.surface }}>
@@ -183,7 +194,8 @@ export default function ChatScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
           renderItem={({ item }) => (
-            <Pressable
+            <SpringButton
+              scaleDown={0.9}
               style={{
                 paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, borderWidth: 1,
                 backgroundColor: selectedSubject === item ? C.tint : C.backgroundSecondary,
@@ -194,7 +206,7 @@ export default function ChatScreen() {
               <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: selectedSubject === item ? "#fff" : C.textSecondary }}>
                 {item}
               </Text>
-            </Pressable>
+            </SpringButton>
           )}
         />
       </View>
@@ -213,46 +225,47 @@ export default function ChatScreen() {
           style={{ backgroundColor: C.background }}
         />
 
-        {/* Input bar */}
-        <View style={{ flexDirection: "row", alignItems: "flex-end", paddingHorizontal: 16, paddingTop: 10, paddingBottom: botPad + 12, backgroundColor: C.surface, borderTopWidth: 1, borderTopColor: C.border, gap: 10 }}>
-          <TextInput
-            ref={inputRef}
-            style={{
-              flex: 1,
-              minHeight: 44,
-              maxHeight: 120,
-              backgroundColor: C.backgroundSecondary,
-              borderRadius: 22,
-              paddingHorizontal: 18,
-              paddingTop: 12,
-              paddingBottom: 12,
-              fontSize: 15,
-              fontFamily: "Inter_400Regular",
-              color: C.text,
-              borderWidth: 1,
-              borderColor: C.border,
-            }}
-            value={input}
-            onChangeText={setInput}
-            placeholder={`Ask about ${selectedSubject}...`}
-            placeholderTextColor={C.textMuted}
-            multiline
-            maxLength={500}
-            blurOnSubmit={false}
-            onSubmitEditing={handleSend}
-          />
-          <Pressable
+        {/* Input bar — glassmorphism */}
+        <GlassCard borderRadius={0} borderWidth={0} intensity={30} style={{ flexDirection: "row", alignItems: "flex-end", paddingHorizontal: 16, paddingTop: 10, paddingBottom: botPad + 12, borderTopWidth: 1, borderTopColor: C.border, gap: 10 }}>
+          <ShakeView ref={inputShakeRef} style={{ flex: 1 }}>
+            <TextInput
+              ref={inputRef}
+              style={{
+                minHeight: 44,
+                maxHeight: 120,
+                backgroundColor: C.backgroundSecondary,
+                borderRadius: 22,
+                paddingHorizontal: 18,
+                paddingTop: 12,
+                paddingBottom: 12,
+                fontSize: 15,
+                fontFamily: "Inter_400Regular",
+                color: C.text,
+                borderWidth: 1,
+                borderColor: C.border,
+              }}
+              value={input}
+              onChangeText={setInput}
+              placeholder={`Ask about ${selectedSubject}...`}
+              placeholderTextColor={C.textMuted}
+              multiline
+              maxLength={500}
+              blurOnSubmit={false}
+              onSubmitEditing={handleSend}
+            />
+          </ShakeView>
+          <SpringButton
+            scaleDown={0.85}
             style={{
               width: 44, height: 44, borderRadius: 22,
               backgroundColor: !input.trim() || isStreaming ? C.backgroundSecondary : C.tint,
               alignItems: "center", justifyContent: "center",
             }}
             onPress={handleSend}
-            disabled={!input.trim() || isStreaming}
           >
             <Feather name="send" size={18} color={!input.trim() || isStreaming ? C.textMuted : "#fff"} />
-          </Pressable>
-        </View>
+          </SpringButton>
+        </GlassCard>
       </KeyboardAvoidingView>
     </View>
   );
