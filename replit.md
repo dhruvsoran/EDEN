@@ -47,6 +47,8 @@ A cross-platform Expo mobile app for Class 6–9 students in India.
 - Progress tracker (Eden Score, subject heatmap, weak area alerts)
 - Settings tab: profile editor, dark mode toggle, logout, account info
 - Dark mode: full theme support via `ThemeContext` + `useColors()` hook, persisted in AsyncStorage
+- Exam Predictor: AI analyses CBSE PYQs for selected class/subject/year range → predicted questions, chapter weightage, exam strategy
+- Full personalization: all AI features (chat, notes, planner) tailored to student's actual class level
 - Weekly WhatsApp reports to parents (planned)
 
 **6 Tabs:** Home, Ask Eden, Planner, Notes, Progress, Settings

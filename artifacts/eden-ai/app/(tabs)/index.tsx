@@ -7,7 +7,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   View,
 } from "react-native";
@@ -60,12 +59,15 @@ export default function HomeScreen() {
     return "Good evening";
   })();
 
+  const className = student?.class ? `Class ${student.class}` : "";
+  const boardName = student?.board ?? "CBSE";
+
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: C.background }}
       contentInsetAdjustmentBehavior="automatic"
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ paddingBottom: 100 }}
+      contentContainerStyle={{ paddingBottom: 110 }}
     >
       {/* Header */}
       <LinearGradient
@@ -79,9 +81,14 @@ export default function HomeScreen() {
               {student?.fullName?.split(" ")[0] ?? "Student"}
             </Text>
           </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <View style={{ backgroundColor: "rgba(0,168,107,0.2)", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: "rgba(0,168,107,0.3)" }}>
-              <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: C.tintLight }}>Class {student?.class}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {className && (
+              <View style={{ backgroundColor: "rgba(0,168,107,0.2)", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: "rgba(0,168,107,0.3)" }}>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: C.tintLight }}>{className}</Text>
+              </View>
+            )}
+            <View style={{ backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }}>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: "rgba(255,255,255,0.7)" }}>{boardName}</Text>
             </View>
           </View>
         </View>
@@ -109,8 +116,45 @@ export default function HomeScreen() {
         </View>
       </LinearGradient>
 
+      {/* EXAM PREDICTOR banner */}
+      <Pressable
+        onPress={() => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          router.push("/exam-predictor" as any);
+        }}
+        style={({ pressed }) => [{
+          margin: 16,
+          borderRadius: 20,
+          overflow: "hidden",
+          opacity: pressed ? 0.9 : 1,
+        }]}
+      >
+        <LinearGradient
+          colors={["#C0392B", "#E84545", "#FF6B6B"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={{ padding: 18, flexDirection: "row", alignItems: "center", gap: 14 }}
+        >
+          <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.2)" }}>
+            <Feather name="target" size={26} color="#fff" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
+              <Text style={{ fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff" }}>Exam Predictor</Text>
+              <View style={{ backgroundColor: "rgba(255,255,255,0.25)", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+                <Text style={{ fontSize: 9, fontFamily: "Inter_700Bold", color: "#fff" }}>NEW</Text>
+              </View>
+            </View>
+            <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", lineHeight: 17 }}>
+              AI analyses {className} {boardName} PYQs from last 8 years and predicts likely exam questions
+            </Text>
+          </View>
+          <Feather name="chevron-right" size={20} color="rgba(255,255,255,0.7)" />
+        </LinearGradient>
+      </Pressable>
+
       {/* Quick actions */}
-      <View style={{ paddingHorizontal: 20, marginTop: 28 }}>
+      <View style={{ paddingHorizontal: 16 }}>
         <Text style={{ fontSize: 17, fontFamily: "Inter_700Bold", color: C.text, marginBottom: 14, letterSpacing: -0.3 }}>Quick Access</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
           {[
@@ -142,9 +186,24 @@ export default function HomeScreen() {
         </View>
       </View>
 
+      {/* Personalised class banner */}
+      {student && (
+        <View style={{ marginHorizontal: 16, marginTop: 20, backgroundColor: C.surface, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: C.border, flexDirection: "row", alignItems: "center", gap: 14 }}>
+          <View style={{ width: 48, height: 48, borderRadius: 14, backgroundColor: C.blueLight, alignItems: "center", justifyContent: "center" }}>
+            <Feather name="book" size={22} color={C.blue} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: C.text }}>Personalised for {className}</Text>
+            <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.textMuted, lineHeight: 17, marginTop: 2 }}>
+              All doubts, notes, and plans are tailored to the {boardName} {className} syllabus.
+            </Text>
+          </View>
+        </View>
+      )}
+
       {/* Weak area alert */}
       {(urgentSubjects.length > 0 || weakSubjects.length > 0) && (
-        <View style={{ paddingHorizontal: 20, marginTop: 28 }}>
+        <View style={{ paddingHorizontal: 16, marginTop: 20 }}>
           <Text style={{ fontSize: 17, fontFamily: "Inter_700Bold", color: C.text, marginBottom: 14, letterSpacing: -0.3 }}>Needs Attention</Text>
           <View style={{ backgroundColor: C.urgentLight, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: C.urgent + "30", gap: 10 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
@@ -170,7 +229,7 @@ export default function HomeScreen() {
       )}
 
       {/* Stats */}
-      <View style={{ paddingHorizontal: 20, marginTop: 28 }}>
+      <View style={{ paddingHorizontal: 16, marginTop: 20 }}>
         <Text style={{ fontSize: 17, fontFamily: "Inter_700Bold", color: C.text, marginBottom: 14, letterSpacing: -0.3 }}>This Week</Text>
         <View style={{ flexDirection: "row", gap: 12 }}>
           {[
