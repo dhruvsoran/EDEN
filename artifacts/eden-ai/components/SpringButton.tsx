@@ -14,7 +14,16 @@ type Props = PressableProps & {
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-export function SpringButton({ style, children, scaleDown = 0.93, onPress, onPressIn, onPressOut, disabled, ...rest }: Props) {
+export function SpringButton({
+  style,
+  children,
+  scaleDown = 0.93,
+  onPress,
+  onPressIn,
+  onPressOut,
+  disabled,
+  ...rest
+}: Props) {
   const scale = useSharedValue(1);
 
   const animStyle = useAnimatedStyle(() => ({
@@ -24,12 +33,14 @@ export function SpringButton({ style, children, scaleDown = 0.93, onPress, onPre
   return (
     <AnimatedPressable
       style={[animStyle, style]}
+      // unstable_pressDelay prevents the spring from firing on scroll gestures
+      unstable_pressDelay={80}
       onPressIn={(e) => {
-        scale.value = withSpring(scaleDown, { damping: 15, stiffness: 300 });
+        scale.value = withSpring(scaleDown, { damping: 18, stiffness: 350 });
         onPressIn?.(e);
       }}
       onPressOut={(e) => {
-        scale.value = withSpring(1, { damping: 12, stiffness: 250 });
+        scale.value = withSpring(1, { damping: 14, stiffness: 280 });
         onPressOut?.(e);
       }}
       onPress={onPress}

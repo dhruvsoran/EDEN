@@ -25,8 +25,8 @@ router.post("/students", async (req, res) => {
       schoolName,
       parentWhatsapp,
       passwordHash: password,
-      edenScore: 50,
-      previousScore: 50,
+      edenScore: 0,
+      previousScore: 0,
     }).returning();
     return res.status(201).json({
       id: student.id,

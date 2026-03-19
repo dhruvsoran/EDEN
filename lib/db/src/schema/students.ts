@@ -10,8 +10,8 @@ export const studentsTable = pgTable("students", {
   schoolName: text("school_name").notNull(),
   parentWhatsapp: text("parent_whatsapp").notNull(),
   passwordHash: text("password_hash").notNull(),
-  edenScore: integer("eden_score").notNull().default(50),
-  previousScore: integer("previous_score").notNull().default(50),
+  edenScore: integer("eden_score").notNull().default(0),
+  previousScore: integer("previous_score").notNull().default(0),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
