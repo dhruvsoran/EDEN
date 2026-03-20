@@ -1,8 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   FlatList,
   Platform,
   ScrollView,
@@ -18,7 +17,7 @@ import { getApiUrl } from "@/lib/query-client";
 import { SpringButton } from "@/components/SpringButton";
 import { GlassCard } from "@/components/GlassCard";
 import { Confetti } from "@/components/Confetti";
-import { ShakeView, ShakeViewRef } from "@/components/ShakeView";
+import { EmojiLoader } from "@/components/EmojiLoader";
 
 type SmartNote = {
   id: number;

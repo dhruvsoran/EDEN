@@ -309,6 +309,17 @@ Generate exactly ${planDays} items.`;
   }
 });
 
+// Delete study plan
+router.delete("/students/:id/study-plan", async (req, res) => {
+  try {
+    const studentId = parseInt(req.params.id);
+    await db.delete(studyPlansTable).where(eq(studyPlansTable.studentId, studentId));
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to delete study plan" });
+  }
+});
+
 // Update study plan day
 router.patch("/students/:id/study-plan/days/:dayIndex", async (req, res) => {
   try {

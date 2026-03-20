@@ -16,7 +16,13 @@
     "ios": {
       "supportsTablet": false
     },
-    "android": {},
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/icon.png",
+        "backgroundColor": "#0D1F14"
+      },
+      "package": "com.edenai.app"
+    },
     "web": {
       "favicon": "./assets/images/icon.png"
     },
