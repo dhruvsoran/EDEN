@@ -5,9 +5,24 @@ import {
   doubtSessionsTable,
   studyPlansTable,
   smartNotesTable,
+  aiLogsTable,
 } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
+
+async function logAiActivity(studentId: number, type: string, subject?: string, topic?: string, prompt?: string, response?: string, metadata?: any) {
+  try {
+    await db.insert(aiLogsTable).values({
+      studentId,
+      type,
+      subject: subject ?? null,
+      topic: topic ?? null,
+      prompt: prompt ? prompt.slice(0, 500) : null,
+      response: response ? response.slice(0, 1000) : null,
+      metadata: metadata ?? null,
+    });
+  } catch {}
+}
 
 const router: IRouter = Router();
 
@@ -183,6 +198,8 @@ Subject: ${subject}`;
       questionsCount: 1,
     });
 
+    logAiActivity(studentId, "doubt", subject, question.slice(0, 80), question, fullContent);
+
     const currentStudents = await db.select().from(studentsTable).where(eq(studentsTable.id, studentId));
     if (currentStudents[0]) {
       const newScore = Math.min(100, currentStudents[0].edenScore + 2);
@@ -241,7 +258,6 @@ router.post("/students/:id/study-plan", async (req, res) => {
     const daysUntilExam = Math.max(1, Math.floor((exam.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
     const planDays = Math.min(daysUntilExam, 14);
 
-    // Use AI to generate class-specific topics for the study plan
     const planPrompt = `Generate a ${planDays}-day study plan for a Class ${student.class} ${student.board} student.
 Target subject: ${targetSubject} (give this 60% of the days)
 Other subjects: Maths, Science, English, Hindi, Social Science (share remaining 40%)
@@ -370,9 +386,6 @@ router.get("/students/:id/progress", async (req, res) => {
     const planDays = (plan?.days as Array<{ completed: boolean }>) ?? [];
     const completedDays = planDays.filter(d => d.completed).length;
 
-    const oneWeekAgo = new Date();
-    oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-
     return res.json({
       edenScore: student.edenScore,
       previousScore: student.previousScore,
@@ -432,7 +445,6 @@ Keep total under 350 words. Use Indian examples where relevant.`;
 
     const content = response.choices[0]?.message?.content ?? "";
 
-    // Extract key terms from content
     const keyTermsMatch = content.match(/KEY TERMS:([\s\S]*?)(?:EXAM TIP:|$)/i);
     let keyTerms: string[] = [];
     if (keyTermsMatch) {
@@ -454,6 +466,7 @@ Keep total under 350 words. Use Indian examples where relevant.`;
       keyTerms,
     }).returning();
 
+    logAiActivity(studentId, "note", subject, topic, `Generate notes for ${topic} (${subject})`, content.slice(0, 500));
     return res.status(201).json(note);
   } catch (err) {
     console.error(err);
@@ -493,7 +506,6 @@ router.post("/students/:id/exam-predictor", async (req, res) => {
     const totalMarks = isBoardClass ? 80 : 60;
     const duration = isBoardClass ? "3 Hours" : "2.5 Hours";
 
-    // Build board-specific structure guidance
     const structureGuide = isBoardClass ? `
 BOARD EXAM PATTERN (Class ${cls} CBSE):
 - Section A: 20 × 1 mark = 20 marks (MCQ, Assertion-Reason, True/False, VSA)
@@ -584,7 +596,7 @@ Generate questions for ALL sections. For Section A include at least 10 questions
 
     const response = await openai.chat.completions.create({
       model: "gpt-5.2",
-      max_completion_tokens: 6000,
+      max_completion_tokens: 10000, // ✅ FIX 1: increased from 6000
       messages: [{ role: "user", content: prompt }],
     });
 
@@ -593,6 +605,15 @@ Generate questions for ALL sections. For Section A include at least 10 questions
     if (!jsonMatch) return res.status(500).json({ error: "Failed to parse AI response" });
 
     const result = JSON.parse(jsonMatch[0]);
+
+    // ✅ FIX 2: validate before returning
+    if (!result.examPaper || !result.examPaper.sections || result.examPaper.sections.length === 0) {
+      return res.status(500).json({ error: "AI returned incomplete paper. Please try again." });
+    }
+
+    const studentId2 = parseInt(req.params.id);
+    const { subject: sub, examClass } = req.body;
+    logAiActivity(studentId2, "exam", sub, `Class ${examClass} Board Exam`, `Generate board exam paper`, JSON.stringify(result.examPaper?.title ?? "").slice(0, 500), { examClass });
     return res.json({ ...result, generatedAt: new Date().toISOString() });
   } catch (err) {
     console.error("Exam predictor error:", err);
@@ -611,7 +632,6 @@ router.post("/students/:id/exam-solutions", async (req, res) => {
     const [student] = await db.select().from(studentsTable).where(eq(studentsTable.id, studentId));
     if (!student) return res.status(404).json({ error: "Student not found" });
 
-    // Collect all questions
     const allQuestions: any[] = [];
     for (const section of (examPaper.sections ?? [])) {
       for (const q of (section.questions ?? [])) {
@@ -647,7 +667,7 @@ Respond with JSON:
 
     const response = await openai.chat.completions.create({
       model: "gpt-5.2",
-      max_completion_tokens: 6000,
+      max_completion_tokens: 10000, // ✅ FIX 3: increased from 6000
       messages: [{ role: "user", content: prompt }],
     });
 

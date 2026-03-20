@@ -164,7 +164,9 @@ export default function ExamPredictorScreen() {
         body: JSON.stringify({ subject: selectedSubject, yearsBack: selectedYears, targetClass: selectedClass }),
       });
       if (res.ok) {
-        setResult(await res.json());
+        const data = await res.json();
+        console.log("API response:", JSON.stringify(data, null, 2));
+        setResult(data);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         setActiveTab("paper");
       } else {
@@ -218,13 +220,13 @@ export default function ExamPredictorScreen() {
     setDownloadingSol(true);
     const paperWithSol: ExamPaper = {
       ...result.examPaper,
-      sections: result.examPaper.sections.map(sec => ({
+      sections: result.examPaper?.sections?.map(sec => ({
         ...sec,
         questions: sec.questions.map(q => {
-          const sol = solutions.find(s => s.qNo === q.qNo);
+          const sol = solutions?.find(s => s.qNo === q.qNo);
           return { ...q, solution: sol?.solution };
         }),
-      })),
+      })) ?? [],
     };
     try {
       await downloadExamPdf(paperWithSol, true);
@@ -232,7 +234,8 @@ export default function ExamPredictorScreen() {
     setDownloadingSol(false);
   }
 
-  const allQuestions = result?.examPaper.sections?.flatMap(s => s.questions) ?? [];
+  // ✅ FIXED: added ?. after examPaper
+  const allQuestions = result?.examPaper?.sections?.flatMap(s => s.questions) ?? [];
 
   return (
     <View style={{ flex: 1, backgroundColor: C.background }}>
@@ -372,13 +375,13 @@ export default function ExamPredictorScreen() {
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
                   <View style={{ backgroundColor: "#FEF2F2", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
                     <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#DC2626" }}>
-                      Class {result.examPaper.class} · {result.examPaper.board}
+                      Class {result.examPaper?.class} · {result.examPaper?.board}
                     </Text>
                   </View>
                 </View>
-                <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: C.text }}>{result.examPaper.subject} Paper</Text>
+                <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: C.text }}>{result.examPaper?.subject} Paper</Text>
                 <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.textMuted, marginTop: 2 }}>
-                  {result.examPaper.totalMarks} marks · {result.examPaper.duration} · {allQuestions.length} questions
+                  {result.examPaper?.totalMarks} marks · {result.examPaper?.duration} · {allQuestions.length} questions
                 </Text>
               </View>
               <SpringButton onPress={() => { setResult(null); setError(""); setSolutions(null); }} scaleDown={0.88} style={{ backgroundColor: C.backgroundSecondary, borderRadius: 10, padding: 8, borderWidth: 1, borderColor: C.border }}>
@@ -441,7 +444,7 @@ export default function ExamPredictorScreen() {
                 {/* Instructions */}
                 <View style={{ backgroundColor: "#FFFBEB", borderRadius: 12, padding: 14, marginBottom: 16, borderWidth: 1, borderColor: "#FDE68A" }}>
                   <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: "#92400E", marginBottom: 8 }}>📋 General Instructions</Text>
-                  {result.examPaper.generalInstructions?.map((inst, i) => (
+                  {result.examPaper?.generalInstructions?.map((inst, i) => (
                     <Text key={i} style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "#78350F", lineHeight: 18 }}>
                       {i + 1}. {inst}
                     </Text>
@@ -449,7 +452,7 @@ export default function ExamPredictorScreen() {
                 </View>
 
                 {/* Sections */}
-                {result.examPaper.sections?.map((section, si) => (
+                {result.examPaper?.sections?.map((section, si) => (
                   <View key={si} style={{ marginBottom: 24 }}>
                     <LinearGradient
                       colors={["#064E3B", "#065F46"]}

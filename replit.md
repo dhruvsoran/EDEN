@@ -20,16 +20,17 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 
 ```text
 artifacts-monorepo/
-├── artifacts/              # Deployable applications
+├── artifacts/
 │   ├── api-server/         # Express API server (port 8080)
-│   └── eden-ai/            # Expo mobile app (Eden AI study companion)
-├── lib/                    # Shared libraries
+│   ├── eden-ai/            # Expo mobile app (Eden AI study companion)
+│   └── admin/              # React+Vite admin panel web app (/admin/)
+├── lib/
 │   ├── api-spec/           # OpenAPI spec + Orval codegen config
 │   ├── api-client-react/   # Generated React Query hooks
 │   ├── api-zod/            # Generated Zod schemas from OpenAPI
 │   ├── db/                 # Drizzle ORM schema + DB connection
 │   └── integrations-openai-ai-server/  # Replit AI Integrations OpenAI proxy
-├── scripts/                # Utility scripts
+├── scripts/
 ├── pnpm-workspace.yaml
 ├── tsconfig.base.json
 ├── tsconfig.json
@@ -38,18 +39,18 @@ artifacts-monorepo/
 
 ## Eden AI App
 
-A cross-platform Expo mobile app for Class 6–9 students in India.
+A cross-platform Expo mobile app for **Class 6–12** Indian students.
 
 **Features:**
 - Socratic AI doubt-solving chat (streaming SSE from backend, OpenAI GPT)
 - Smart study planner (AI-generated day-by-day schedule)
 - AI smart notes (generated revision notes with key terms)
-- Progress tracker (Eden Score, subject heatmap, weak area alerts)
+- Progress tracker (Eden Score, flame streak, subject heatmap, weak area alerts)
 - Settings tab: profile editor, dark mode toggle, logout, account info
 - Dark mode: full theme support via `ThemeContext` + `useColors()` hook, persisted in AsyncStorage
-- Exam Predictor: AI analyses CBSE PYQs for selected class/subject/year range → predicted questions, chapter weightage, exam strategy
-- Full personalization: all AI features (chat, notes, planner) tailored to student's actual class level
-- Weekly WhatsApp reports to parents (planned)
+- Exam Predictor: Full 80-mark/3-hour CBSE board-pattern PDF exam papers for Class 10/12 + step-by-step solution PDFs. Board exam alert (🎯 badge) shown for Class 10/12
+- Full personalization: all AI features tailored to student's actual class level (6–12)
+- PDF generation: expo-print + expo-sharing; HTML→PDF; opens print dialog on web, saves+shares on native
 
 **6 Tabs:** Home, Ask Eden, Planner, Notes, Progress, Settings
 
@@ -61,71 +62,64 @@ A cross-platform Expo mobile app for Class 6–9 students in India.
 - `ThemeProvider` in `_layout.tsx` wraps whole app; `useColors()` returns theme-aware `AppColors` object
 - `KeyboardAvoidingView` from `react-native-keyboard-controller`
 - `useSafeAreaInsets()` for all padding (no hardcoded values)
-- Inline error messages instead of `Alert.alert` (which fails silently on Expo web)
+- Inline error messages instead of `Alert.alert` (which fails on Expo web)
 - Planner default exam date: 30 days out; visible form validation errors
 
-**DB schema tables:** students, doubt_sessions, study_plans, smart_notes, conversations, messages
+**DB schema tables:** students, doubt_sessions, study_plans, smart_notes, conversations, messages, ai_logs
 
-**Auth:** Name + password stored in DB (plaintext for now); student session persisted in AsyncStorage.
+**Auth:** Name + password stored in DB (plaintext); student session persisted in AsyncStorage.
 
 **API base:** All API calls use `getApiUrl()` from `lib/query-client.ts` which reads `EXPO_PUBLIC_DOMAIN`.
 
+## Eden Admin Panel
+
+React+Vite web app at `/admin/` for admin phone `7818093944`.
+
+**Features:**
+- Login: phone number verified against admin phone
+- Dashboard: total students, AI calls, notes, sessions; new students/AI calls this week; class/board/feature usage charts
+- Students: searchable/filterable table; Class 10/12 get 🎯 badge; inline delete with confirmation
+- Student Detail: profile info, AI log viewer (filterable by type), notes list with tabs
+- AI Logs: global log feed with type/search filter, pagination; click student name → student detail
+
+**Tech:**
+- wouter for client-side routing (base: `/admin/`)
+- React Query for data fetching (30s staleTime)
+- Tailwind CSS (emerald primary color scheme)
+- Admin auth via `x-admin-phone` header; stored in `sessionStorage`
+- All pages in `artifacts/admin/src/pages/`; API helper in `artifacts/admin/src/lib/api.ts`
+
+## API Server
+
+Routes at `/api/`:
+- `/api/eden/` — student CRUD, doubt sessions (streaming SSE), notes, study plans, exam predictor, exam solutions, progress
+- `/api/admin/` — admin login, stats, students list, student detail, delete student, AI logs
+
+## AI Logging
+
+The `ai_logs` table records every AI interaction:
+- **doubt**: Chat session questions + AI responses
+- **note**: Smart notes generated (subject, topic, content preview)
+- **exam**: Exam predictor papers generated (class, subject)
+- **plan**: Study plans generated (planned)
+
+`logAiActivity()` is called in `eden.ts` after each AI feature completes.
+
 ## TypeScript & Composite Projects
 
-Every package extends `tsconfig.base.json` which sets `composite: true`. The root `tsconfig.json` lists all packages as project references. This means:
+Every package extends `tsconfig.base.json` which sets `composite: true`. The root `tsconfig.json` lists all packages as project references.
 
-- **Always typecheck from the root** — run `pnpm run typecheck` (which runs `tsc --build --emitDeclarationOnly`). This builds the full dependency graph so that cross-package imports resolve correctly. Running `tsc` inside a single package will fail if its dependencies haven't been built yet.
-- **`emitDeclarationOnly`** — we only emit `.d.ts` files during typecheck; actual JS bundling is handled by esbuild/tsx/vite...etc, not `tsc`.
-- **Project references** — when package A depends on package B, A's `tsconfig.json` must list B in its `references` array. `tsc --build` uses this to determine build order and skip up-to-date packages.
+- **Always typecheck from the root** — run `pnpm run typecheck`
+- **`emitDeclarationOnly`** — we only emit `.d.ts` files during typecheck
+- **Project references** — when package A depends on package B, A's `tsconfig.json` must list B in its `references` array
 
-## Root Scripts
+## Color System
 
-- `pnpm run build` — runs `typecheck` first, then recursively runs `build` in all packages that define it
-- `pnpm run typecheck` — runs `tsc --build --emitDeclarationOnly` using project references
+`constants/colors.ts` has `lightColors`/`darkColors` with a gray-based palette. Always use `useColors()` hook. Legacy compat props (`offWhite`, `textDark`, `textMid`) are included.
 
-## Packages
+## Known Cautions
 
-### `artifacts/api-server` (`@workspace/api-server`)
-
-Express 5 API server. Routes live in `src/routes/` and use `@workspace/api-zod` for request and response validation and `@workspace/db` for persistence.
-
-- Entry: `src/index.ts` — reads `PORT`, starts Express
-- App setup: `src/app.ts` — mounts CORS, JSON/urlencoded parsing, routes at `/api`
-- Routes: `src/routes/index.ts` mounts sub-routers; `src/routes/health.ts` exposes `GET /health` (full path: `/api/health`)
-- Depends on: `@workspace/db`, `@workspace/api-zod`
-- `pnpm --filter @workspace/api-server run dev` — run the dev server
-- `pnpm --filter @workspace/api-server run build` — production esbuild bundle (`dist/index.cjs`)
-- Build bundles an allowlist of deps (express, cors, pg, drizzle-orm, zod, etc.) and externalizes the rest
-
-### `lib/db` (`@workspace/db`)
-
-Database layer using Drizzle ORM with PostgreSQL. Exports a Drizzle client instance and schema models.
-
-- `src/index.ts` — creates a `Pool` + Drizzle instance, exports schema
-- `src/schema/index.ts` — barrel re-export of all models
-- `src/schema/<modelname>.ts` — table definitions with `drizzle-zod` insert schemas (no models definitions exist right now)
-- `drizzle.config.ts` — Drizzle Kit config (requires `DATABASE_URL`, automatically provided by Replit)
-- Exports: `.` (pool, db, schema), `./schema` (schema only)
-
-Production migrations are handled by Replit when publishing. In development, we just use `pnpm --filter @workspace/db run push`, and we fallback to `pnpm --filter @workspace/db run push-force`.
-
-### `lib/api-spec` (`@workspace/api-spec`)
-
-Owns the OpenAPI 3.1 spec (`openapi.yaml`) and the Orval config (`orval.config.ts`). Running codegen produces output into two sibling packages:
-
-1. `lib/api-client-react/src/generated/` — React Query hooks + fetch client
-2. `lib/api-zod/src/generated/` — Zod schemas
-
-Run codegen: `pnpm --filter @workspace/api-spec run codegen`
-
-### `lib/api-zod` (`@workspace/api-zod`)
-
-Generated Zod schemas from the OpenAPI spec (e.g. `HealthCheckResponse`). Used by `api-server` for response validation.
-
-### `lib/api-client-react` (`@workspace/api-client-react`)
-
-Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHealthCheck`, `healthCheck`).
-
-### `scripts` (`@workspace/scripts`)
-
-Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.
+- **NO `Alert.alert`** on Expo web — use inline error JSX or `window.confirm`
+- **NO ShakeView** anywhere — removed from notes.tsx and chat.tsx
+- **SpringButton** uses `unstable_pressDelay={80}` to prevent scroll-triggered animations
+- Web top padding: `67px`, bottom: `34px` (from `useSafeAreaInsets`)
