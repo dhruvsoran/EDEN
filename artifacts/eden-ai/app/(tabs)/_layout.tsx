@@ -43,7 +43,7 @@ export default function TabLayout() {
             />
           ),
         tabBarLabelStyle: {
-          fontSize: 10,
+          fontSize: 9,
           fontFamily: "Inter_500Medium",
           marginBottom: isIOS ? 0 : 4,
         },
@@ -67,7 +67,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="chat"
         options={{
-          title: "Ask Eden",
+          title: "Chat",
           tabBarIcon: ({ color, focused }) =>
             isIOS ? (
               <SymbolView name={focused ? "message.fill" : "message"} tintColor={color} size={24} />
@@ -115,7 +115,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="settings"
         options={{
-          title: "Settings",
+          title: "More",
           tabBarIcon: ({ color, focused }) =>
             isIOS ? (
               <SymbolView name={focused ? "gearshape.fill" : "gearshape"} tintColor={color} size={24} />
