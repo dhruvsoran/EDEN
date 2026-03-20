@@ -69,7 +69,7 @@ export default function WelcomeScreen() {
         </Pressable>
       </View>
 
-      <Text style={styles.footer}>For Class 6–9 students</Text>
+      <Text style={styles.footer}>For Class 6–12 students</Text>
     </LinearGradient>
   );
 }

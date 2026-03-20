@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -19,7 +19,6 @@ import { SpringButton } from "@/components/SpringButton";
 import { GlassCard } from "@/components/GlassCard";
 import { Confetti } from "@/components/Confetti";
 import { EmojiLoader } from "@/components/EmojiLoader";
-import { ShakeView, ShakeViewRef } from "@/components/ShakeView";
 
 type SmartNote = {
   id: number;
@@ -49,7 +48,6 @@ export default function NotesScreen() {
   const { student } = useStudent();
   const C = useColors();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
-  const shakeRef = useRef<ShakeViewRef>(null);
 
   const [notes, setNotes] = useState<SmartNote[]>([]);
   const [loading, setLoading] = useState(true);
@@ -83,7 +81,6 @@ export default function NotesScreen() {
     if (!student) { setError("You need to be logged in."); return; }
     if (!newTopic.trim()) {
       setError("Please enter a topic (e.g. Photosynthesis, Fractions, French Revolution).");
-      shakeRef.current?.shake();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       return;
     }
@@ -105,11 +102,9 @@ export default function NotesScreen() {
       } else {
         const err = await res.json().catch(() => ({}));
         setError(err.error || `Server error (${res.status}). Try again.`);
-        shakeRef.current?.shake();
       }
     } catch (e: any) {
       setError("Network error — couldn't reach the server. Please try again.");
-      shakeRef.current?.shake();
     }
     setGenerating(false);
   }
@@ -184,7 +179,7 @@ export default function NotesScreen() {
 
           <View style={{ gap: 8, marginBottom: 14 }}>
             <Text style={[styles.label, { color: C.textSecondary }]}>Topic</Text>
-            <ShakeView ref={shakeRef}>
+            <View>
               <TextInput
                 style={[styles.topicInput, { backgroundColor: C.backgroundSecondary, borderColor: newTopic.trim() ? C.tint : error ? C.urgent : C.border, color: C.text }]}
                 value={newTopic}
@@ -194,7 +189,7 @@ export default function NotesScreen() {
                 returnKeyType="done"
                 onSubmitEditing={generateNote}
               />
-            </ShakeView>
+            </View>
             <Text style={{ fontSize: 11, color: C.textMuted, fontFamily: "Inter_400Regular" }}>
               Be specific — the more precise, the better the notes.
             </Text>

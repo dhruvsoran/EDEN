@@ -18,7 +18,6 @@ import { useStudent } from "@/context/StudentContext";
 import { getApiUrl } from "@/lib/query-client";
 import { SpringButton } from "@/components/SpringButton";
 import { GlassCard } from "@/components/GlassCard";
-import { ShakeView, ShakeViewRef } from "@/components/ShakeView";
 
 type Message = {
   id: string;
@@ -69,7 +68,6 @@ export default function ChatScreen() {
   const { student } = useStudent();
   const C = useColors();
   const inputRef = useRef<TextInput>(null);
-  const inputShakeRef = useRef<ShakeViewRef>(null);
 
   const [messages, setMessages] = useState<Message[]>([{
     id: makeId(),
@@ -88,7 +86,6 @@ export default function ChatScreen() {
     const text = input.trim();
     if (isStreaming) return;
     if (!text) {
-      inputShakeRef.current?.shake();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       return;
     }
@@ -221,7 +218,7 @@ export default function ChatScreen() {
 
         {/* Input bar — glassmorphism */}
         <GlassCard borderRadius={0} borderWidth={0} intensity={30} style={{ flexDirection: "row", alignItems: "flex-end", paddingHorizontal: 16, paddingTop: 10, paddingBottom: botPad + 12, borderTopWidth: 1, borderTopColor: C.border, gap: 10 }}>
-          <ShakeView ref={inputShakeRef} style={{ flex: 1 }}>
+          <View style={{ flex: 1 }}>
             <TextInput
               ref={inputRef}
               style={{
@@ -247,7 +244,7 @@ export default function ChatScreen() {
               blurOnSubmit={false}
               onSubmitEditing={handleSend}
             />
-          </ShakeView>
+          </View>
           <SpringButton
             scaleDown={0.85}
             style={{

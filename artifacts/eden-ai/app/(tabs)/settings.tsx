@@ -1,8 +1,6 @@
 import { Feather } from "@expo/vector-icons";
-import { router } from "expo-router";
 import React, { useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Platform,
   Pressable,
@@ -18,8 +16,10 @@ import { useColors } from "@/hooks/useColors";
 import { useTheme } from "@/context/ThemeContext";
 import { useStudent } from "@/context/StudentContext";
 import { getApiUrl } from "@/lib/query-client";
+import { SpringButton } from "@/components/SpringButton";
+import { EmojiLoader } from "@/components/EmojiLoader";
 
-const CLASSES = ["6", "7", "8", "9"];
+const CLASSES = ["6", "7", "8", "9", "10", "11", "12"];
 const BOARDS = ["CBSE", "ICSE", "State Board"];
 
 export default function SettingsScreen() {
@@ -27,7 +27,6 @@ export default function SettingsScreen() {
   const C = useColors();
   const { isDark, toggleTheme } = useTheme();
   const { student, logout, refreshStudent } = useStudent();
-
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   const [editing, setEditing] = useState(false);
@@ -49,440 +48,192 @@ export default function SettingsScreen() {
       const res = await fetch(`${getApiUrl()}api/eden/students/${student.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fullName: fullName.trim(),
-          class: selectedClass,
-          board: selectedBoard,
-          schoolName: schoolName.trim(),
-          parentWhatsapp: parentWhatsapp.trim(),
-        }),
+        body: JSON.stringify({ fullName: fullName.trim(), class: selectedClass, board: selectedBoard, schoolName: schoolName.trim(), parentWhatsapp: parentWhatsapp.trim() }),
       });
       if (res.ok) {
         await refreshStudent();
         setEditing(false);
-        Alert.alert("Saved!", "Your profile has been updated.");
       } else {
-        Alert.alert("Error", "Could not save profile.");
+        Alert.alert("Error", "Failed to save profile.");
       }
     } catch {
-      Alert.alert("Error", "Network error, please try again.");
-    } finally {
-      setSaving(false);
+      Alert.alert("Error", "Network error.");
     }
-  }
-
-  function cancelEdit() {
-    setFullName(student?.fullName ?? "");
-    setSelectedClass(student?.class ?? "");
-    setSelectedBoard(student?.board ?? "");
-    setSchoolName(student?.schoolName ?? "");
-    setParentWhatsapp(student?.parentWhatsapp ?? "");
-    setEditing(false);
+    setSaving(false);
   }
 
   function handleLogout() {
-    Alert.alert("Log out", "Are you sure you want to log out?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Log out",
-        style: "destructive",
-        onPress: () => {
-          logout();
-          router.replace("/(auth)/welcome");
-        },
-      },
-    ]);
+    if (Platform.OS === "web") {
+      if (!window.confirm("Log out of Eden?")) return;
+      logout();
+    } else {
+      Alert.alert("Log out", "Are you sure you want to log out?", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Log out", style: "destructive", onPress: logout },
+      ]);
+    }
   }
 
-  const s = StyleSheet.create({
-    container: { flex: 1, backgroundColor: C.background },
-    header: {
-      paddingTop: topPad + 12,
-      paddingHorizontal: 20,
-      paddingBottom: 16,
-      backgroundColor: C.surface,
-      borderBottomWidth: 1,
-      borderBottomColor: C.border,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-    },
-    title: { fontSize: 24, fontFamily: "Inter_700Bold", color: C.text, letterSpacing: -0.5 },
-    editBtn: {
-      paddingHorizontal: 14,
-      paddingVertical: 7,
-      borderRadius: 10,
-      backgroundColor: editing ? C.urgent + "18" : C.successLight,
-      borderWidth: 1,
-      borderColor: editing ? C.urgent + "40" : C.tint + "40",
-    },
-    editBtnText: {
-      fontSize: 13,
-      fontFamily: "Inter_600SemiBold",
-      color: editing ? C.urgent : C.tint,
-    },
-    scrollContent: { paddingBottom: 120 },
-
-    // Profile card
-    profileCard: {
-      margin: 16,
-      backgroundColor: C.surface,
-      borderRadius: 20,
-      padding: 20,
-      borderWidth: 1,
-      borderColor: C.border,
-    },
-    sectionLabel: {
-      fontSize: 11,
-      fontFamily: "Inter_600SemiBold",
-      color: C.textMuted,
-      textTransform: "uppercase",
-      letterSpacing: 1,
-      marginBottom: 16,
-    },
-    avatarRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 16,
-      marginBottom: 20,
-    },
-    avatar: {
-      width: 60,
-      height: 60,
-      borderRadius: 30,
-      backgroundColor: C.successLight,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 2,
-      borderColor: C.tint + "40",
-    },
-    avatarText: {
-      fontSize: 22,
-      fontFamily: "Inter_700Bold",
-      color: C.tint,
-    },
-    nameBlock: { flex: 1 },
-    nameText: { fontSize: 18, fontFamily: "Inter_700Bold", color: C.text },
-    classBoardText: { fontSize: 13, fontFamily: "Inter_400Regular", color: C.textMuted, marginTop: 2 },
-    scoreRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
-    scoreText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: C.tint },
-
-    // Form fields
-    fieldGroup: { gap: 6, marginBottom: 14 },
-    label: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: C.textSecondary, letterSpacing: 0.3 },
-    input: {
-      height: 48,
-      backgroundColor: C.backgroundSecondary,
-      borderRadius: 12,
-      borderWidth: 1.5,
-      borderColor: C.border,
-      paddingHorizontal: 14,
-      fontSize: 15,
-      fontFamily: "Inter_400Regular",
-      color: C.text,
-    },
-    infoRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingVertical: 8,
-      borderBottomWidth: 1,
-      borderBottomColor: C.borderLight,
-    },
-    infoKey: { fontSize: 14, fontFamily: "Inter_400Regular", color: C.textMuted },
-    infoVal: { fontSize: 14, fontFamily: "Inter_500Medium", color: C.text },
-    chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-    chip: {
-      paddingHorizontal: 14,
-      paddingVertical: 8,
-      borderRadius: 10,
-      backgroundColor: C.backgroundSecondary,
-      borderWidth: 1.5,
-      borderColor: C.border,
-    },
-    chipActive: { backgroundColor: C.tint, borderColor: C.tint },
-    chipText: { fontSize: 12, fontFamily: "Inter_500Medium", color: C.textSecondary },
-    chipTextActive: { color: "#fff" },
-    saveBtn: {
-      backgroundColor: C.tint,
-      borderRadius: 14,
-      height: 48,
-      alignItems: "center",
-      justifyContent: "center",
-      marginTop: 8,
-    },
-    saveBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
-
-    // Settings rows
-    settingsGroup: {
-      marginHorizontal: 16,
-      marginBottom: 16,
-      backgroundColor: C.surface,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: C.border,
-      overflow: "hidden",
-    },
-    settingRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      paddingHorizontal: 16,
-      paddingVertical: 14,
-      gap: 14,
-      borderBottomWidth: 1,
-      borderBottomColor: C.borderLight,
-    },
-    settingRowLast: {
-      borderBottomWidth: 0,
-    },
-    settingIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    settingLabel: { flex: 1, fontSize: 15, fontFamily: "Inter_500Medium", color: C.text },
-    settingValue: { fontSize: 13, fontFamily: "Inter_400Regular", color: C.textMuted },
-    sectionTitle: {
-      fontSize: 11,
-      fontFamily: "Inter_600SemiBold",
-      color: C.textMuted,
-      textTransform: "uppercase",
-      letterSpacing: 1,
-      marginHorizontal: 20,
-      marginBottom: 8,
-      marginTop: 24,
-    },
-    logoutBtn: {
-      marginHorizontal: 16,
-      marginTop: 8,
-      backgroundColor: C.urgentLight,
-      borderRadius: 16,
-      paddingVertical: 14,
-      alignItems: "center",
-      borderWidth: 1,
-      borderColor: C.urgent + "30",
-    },
-    logoutText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: C.urgent },
-    versionText: {
-      textAlign: "center",
-      fontSize: 12,
-      fontFamily: "Inter_400Regular",
-      color: C.textMuted,
-      marginTop: 24,
-    },
-  });
+  if (!student) {
+    return (
+      <View style={{ flex: 1, backgroundColor: C.background }}>
+        <EmojiLoader message="Loading profile..." emojis={["⚙️", "👤", "📱", "🎓"]} />
+      </View>
+    );
+  }
 
   return (
-    <View style={s.container}>
-      <View style={s.header}>
-        <Text style={s.title}>Settings</Text>
-        {student && (
-          <Pressable style={s.editBtn} onPress={editing ? cancelEdit : () => setEditing(true)}>
-            <Text style={s.editBtnText}>{editing ? "Cancel" : "Edit Profile"}</Text>
-          </Pressable>
-        )}
+    <ScrollView style={{ flex: 1, backgroundColor: C.background }} contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+      {/* Header */}
+      <View style={{ paddingTop: topPad + 12, paddingHorizontal: 20, paddingBottom: 20, backgroundColor: C.surface, borderBottomWidth: 1, borderBottomColor: C.border }}>
+        <Text style={{ fontSize: 24, fontFamily: "Inter_700Bold", color: C.text, letterSpacing: -0.5 }}>Settings</Text>
       </View>
 
-      <ScrollView contentContainerStyle={s.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Profile card */}
-        {student && (
-          <View style={s.profileCard}>
-            <Text style={s.sectionLabel}>Profile</Text>
-
-            {!editing ? (
-              <>
-                <View style={s.avatarRow}>
-                  <View style={s.avatar}>
-                    <Text style={s.avatarText}>{student.fullName.charAt(0).toUpperCase()}</Text>
-                  </View>
-                  <View style={s.nameBlock}>
-                    <Text style={s.nameText}>{student.fullName}</Text>
-                    <Text style={s.classBoardText}>Class {student.class} · {student.board}</Text>
-                    <View style={s.scoreRow}>
-                      <Feather name="star" size={12} color={C.tint} />
-                      <Text style={s.scoreText}>Eden Score: {student.edenScore}</Text>
-                    </View>
-                  </View>
-                </View>
-                <View>
-                  {[
-                    { key: "School", val: student.schoolName },
-                    { key: "Parent WhatsApp", val: student.parentWhatsapp },
-                    { key: "Board", val: student.board },
-                  ].map((row, i) => (
-                    <View key={row.key} style={[s.infoRow, i === 2 && { borderBottomWidth: 0 }]}>
-                      <Text style={s.infoKey}>{row.key}</Text>
-                      <Text style={s.infoVal}>{row.val}</Text>
-                    </View>
-                  ))}
-                </View>
-              </>
-            ) : (
-              <>
-                <View style={s.fieldGroup}>
-                  <Text style={s.label}>Full Name</Text>
-                  <TextInput
-                    style={s.input}
-                    value={fullName}
-                    onChangeText={setFullName}
-                    placeholder="Your full name"
-                    placeholderTextColor={C.textMuted}
-                    autoCapitalize="words"
-                  />
-                </View>
-
-                <View style={s.fieldGroup}>
-                  <Text style={s.label}>Class</Text>
-                  <View style={s.chips}>
-                    {CLASSES.map(c => (
-                      <Pressable
-                        key={c}
-                        style={[s.chip, selectedClass === c && s.chipActive]}
-                        onPress={() => setSelectedClass(c)}
-                      >
-                        <Text style={[s.chipText, selectedClass === c && s.chipTextActive]}>Class {c}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                </View>
-
-                <View style={s.fieldGroup}>
-                  <Text style={s.label}>Board</Text>
-                  <View style={s.chips}>
-                    {BOARDS.map(b => (
-                      <Pressable
-                        key={b}
-                        style={[s.chip, selectedBoard === b && s.chipActive]}
-                        onPress={() => setSelectedBoard(b)}
-                      >
-                        <Text style={[s.chipText, selectedBoard === b && s.chipTextActive]}>{b}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                </View>
-
-                <View style={s.fieldGroup}>
-                  <Text style={s.label}>School Name</Text>
-                  <TextInput
-                    style={s.input}
-                    value={schoolName}
-                    onChangeText={setSchoolName}
-                    placeholder="Your school"
-                    placeholderTextColor={C.textMuted}
-                    autoCapitalize="words"
-                  />
-                </View>
-
-                <View style={s.fieldGroup}>
-                  <Text style={s.label}>Parent WhatsApp</Text>
-                  <TextInput
-                    style={s.input}
-                    value={parentWhatsapp}
-                    onChangeText={setParentWhatsapp}
-                    placeholder="+91 98765 43210"
-                    placeholderTextColor={C.textMuted}
-                    keyboardType="phone-pad"
-                  />
-                </View>
-
-                <Pressable
-                  style={[s.saveBtn, saving && { opacity: 0.7 }]}
-                  onPress={saveProfile}
-                  disabled={saving}
-                >
-                  {saving ? (
-                    <ActivityIndicator color="#fff" />
-                  ) : (
-                    <Text style={s.saveBtnText}>Save Changes</Text>
-                  )}
-                </Pressable>
-              </>
-            )}
+      {/* Profile card */}
+      <View style={{ marginHorizontal: 16, marginTop: 20, backgroundColor: C.surface, borderRadius: 18, borderWidth: 1, borderColor: C.border, overflow: "hidden" }}>
+        {/* Avatar */}
+        <View style={{ alignItems: "center", paddingTop: 28, paddingBottom: 20, backgroundColor: C.isDark ? C.backgroundSecondary : "#F0FDF4" }}>
+          <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: C.tint, alignItems: "center", justifyContent: "center", marginBottom: 12 }}>
+            <Text style={{ fontSize: 28, fontFamily: "Inter_700Bold", color: "#fff" }}>
+              {student.fullName?.[0]?.toUpperCase() ?? "?"}
+            </Text>
           </View>
-        )}
-
-        {/* Appearance */}
-        <Text style={s.sectionTitle}>Appearance</Text>
-        <View style={s.settingsGroup}>
-          <View style={[s.settingRow, s.settingRowLast]}>
-            <View style={[s.settingIcon, { backgroundColor: isDark ? "#2A2A3A" : "#EEF0FF" }]}>
-              <Feather name={isDark ? "moon" : "sun"} size={18} color={isDark ? "#8B8BFF" : "#F5A623"} />
+          <Text style={{ fontSize: 18, fontFamily: "Inter_700Bold", color: C.text }}>{student.fullName}</Text>
+          <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: C.textMuted, marginTop: 4 }}>
+            Class {student.class} · {student.board}
+          </Text>
+          <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
+            <View style={{ backgroundColor: C.successLight, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, borderWidth: 1, borderColor: C.tint + "30" }}>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: C.tint }}>Class {student.class}</Text>
             </View>
-            <Text style={s.settingLabel}>Dark Mode</Text>
-            <Switch
-              value={isDark}
-              onValueChange={toggleTheme}
-              trackColor={{ false: C.border, true: C.tint + "80" }}
-              thumbColor={isDark ? C.tint : C.surface}
-            />
+            <View style={{ backgroundColor: C.blueLight, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, borderWidth: 1, borderColor: C.blue + "30" }}>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: C.blue }}>{student.board}</Text>
+            </View>
           </View>
         </View>
 
-        {/* Account */}
-        <Text style={s.sectionTitle}>Account</Text>
-        <View style={s.settingsGroup}>
-          <View style={s.settingRow}>
-            <View style={[s.settingIcon, { backgroundColor: C.blueLight }]}>
-              <Feather name="user" size={18} color={C.blue} />
+        <View style={{ padding: 16, gap: 12 }}>
+          {[
+            { icon: "user", label: "Full Name", val: student.fullName },
+            { icon: "book", label: "Class", val: `Class ${student.class}` },
+            { icon: "award", label: "Board", val: student.board },
+            { icon: "home", label: "School", val: student.schoolName },
+            { icon: "phone", label: "Parent WhatsApp", val: student.parentWhatsapp },
+          ].map(item => (
+            <View key={item.label} style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+              <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: C.gray100, alignItems: "center", justifyContent: "center" }}>
+                <Feather name={item.icon as any} size={16} color={C.textMuted} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: C.textMuted }}>{item.label}</Text>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_500Medium", color: C.text }}>{item.val}</Text>
+              </View>
             </View>
-            <Text style={s.settingLabel}>Name</Text>
-            <Text style={s.settingValue}>{student?.fullName ?? "—"}</Text>
-          </View>
-          <View style={s.settingRow}>
-            <View style={[s.settingIcon, { backgroundColor: C.successLight }]}>
-              <Feather name="award" size={18} color={C.tint} />
-            </View>
-            <Text style={s.settingLabel}>Eden Score</Text>
-            <Text style={[s.settingValue, { color: C.tint, fontFamily: "Inter_700Bold" }]}>{student?.edenScore ?? "—"}</Text>
-          </View>
-          <View style={[s.settingRow, s.settingRowLast]}>
-            <View style={[s.settingIcon, { backgroundColor: C.warnLight }]}>
-              <Feather name="phone" size={18} color={C.warn} />
-            </View>
-            <Text style={s.settingLabel}>Parent WhatsApp</Text>
-            <Text style={s.settingValue}>{student?.parentWhatsapp ?? "—"}</Text>
-          </View>
+          ))}
         </View>
 
-        {/* About */}
-        <Text style={s.sectionTitle}>About</Text>
-        <View style={s.settingsGroup}>
-          <View style={s.settingRow}>
-            <View style={[s.settingIcon, { backgroundColor: C.successLight }]}>
-              <Feather name="feather" size={18} color={C.tint} />
-            </View>
-            <Text style={s.settingLabel}>Eden AI</Text>
-            <Text style={s.settingValue}>v1.0.0</Text>
-          </View>
-          <View style={[s.settingRow, s.settingRowLast]}>
-            <View style={[s.settingIcon, { backgroundColor: C.backgroundSecondary }]}>
-              <Feather name="info" size={18} color={C.textMuted} />
-            </View>
-            <Text style={s.settingLabel}>For Class 6–9 Students</Text>
-            <Text style={s.settingValue}>India</Text>
-          </View>
-        </View>
-
-        {/* Logout */}
-        {student && (
-          <Pressable style={s.logoutBtn} onPress={handleLogout}>
-            <Text style={s.logoutText}>Log Out</Text>
-          </Pressable>
-        )}
-
-        {!student && (
-          <Pressable
-            style={[s.logoutBtn, { backgroundColor: C.successLight, borderColor: C.tint + "30" }]}
-            onPress={() => router.push("/(auth)/login")}
+        <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
+          <SpringButton
+            style={{ backgroundColor: C.backgroundSecondary, borderRadius: 12, height: 44, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: C.border, flexDirection: "row", gap: 8 }}
+            onPress={() => setEditing(!editing)}
           >
-            <Text style={[s.logoutText, { color: C.tint }]}>Sign In</Text>
-          </Pressable>
-        )}
+            <Feather name={editing ? "x" : "edit-2"} size={15} color={C.textSecondary} />
+            <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: C.textSecondary }}>{editing ? "Cancel editing" : "Edit Profile"}</Text>
+          </SpringButton>
+        </View>
+      </View>
 
-        <Text style={s.versionText}>Eden AI · Made with love for students</Text>
-      </ScrollView>
-    </View>
+      {/* Edit form */}
+      {editing && (
+        <View style={{ marginHorizontal: 16, marginTop: 16, backgroundColor: C.surface, borderRadius: 18, borderWidth: 1, borderColor: C.tint + "50", padding: 20, gap: 16 }}>
+          <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: C.text }}>Edit Profile</Text>
+
+          <View style={{ gap: 6 }}>
+            <Text style={[styles.label, { color: C.textSecondary }]}>Full Name</Text>
+            <TextInput style={[styles.input, { backgroundColor: C.backgroundSecondary, borderColor: C.border, color: C.text }]} value={fullName} onChangeText={setFullName} placeholder="Your full name" placeholderTextColor={C.textMuted} />
+          </View>
+
+          <View style={{ gap: 6 }}>
+            <Text style={[styles.label, { color: C.textSecondary }]}>Class</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {CLASSES.map(c => (
+                <SpringButton key={c} scaleDown={0.9} style={[styles.chip, { backgroundColor: selectedClass === c ? C.tint : C.backgroundSecondary, borderColor: selectedClass === c ? C.tint : C.border }]} onPress={() => setSelectedClass(c)}>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: selectedClass === c ? "#fff" : C.textSecondary }}>Class {c}</Text>
+                </SpringButton>
+              ))}
+            </View>
+          </View>
+
+          <View style={{ gap: 6 }}>
+            <Text style={[styles.label, { color: C.textSecondary }]}>Board</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {BOARDS.map(b => (
+                <SpringButton key={b} scaleDown={0.9} style={[styles.chip, { backgroundColor: selectedBoard === b ? C.tint : C.backgroundSecondary, borderColor: selectedBoard === b ? C.tint : C.border }]} onPress={() => setSelectedBoard(b)}>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: selectedBoard === b ? "#fff" : C.textSecondary }}>{b}</Text>
+                </SpringButton>
+              ))}
+            </View>
+          </View>
+
+          <View style={{ gap: 6 }}>
+            <Text style={[styles.label, { color: C.textSecondary }]}>School Name</Text>
+            <TextInput style={[styles.input, { backgroundColor: C.backgroundSecondary, borderColor: C.border, color: C.text }]} value={schoolName} onChangeText={setSchoolName} placeholder="School name" placeholderTextColor={C.textMuted} />
+          </View>
+
+          <View style={{ gap: 6 }}>
+            <Text style={[styles.label, { color: C.textSecondary }]}>Parent WhatsApp</Text>
+            <TextInput style={[styles.input, { backgroundColor: C.backgroundSecondary, borderColor: C.border, color: C.text }]} value={parentWhatsapp} onChangeText={setParentWhatsapp} placeholder="+91 98765 43210" placeholderTextColor={C.textMuted} keyboardType="phone-pad" />
+          </View>
+
+          <SpringButton style={{ backgroundColor: C.tint, borderRadius: 12, height: 48, alignItems: "center", justifyContent: "center" }} onPress={saveProfile} disabled={saving}>
+            <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" }}>{saving ? "Saving..." : "Save Changes"}</Text>
+          </SpringButton>
+        </View>
+      )}
+
+      {/* Appearance */}
+      <View style={{ marginHorizontal: 16, marginTop: 20, backgroundColor: C.surface, borderRadius: 18, borderWidth: 1, borderColor: C.border, padding: 16 }}>
+        <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: C.text, marginBottom: 14 }}>Appearance</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+          <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: isDark ? "#1F2937" : "#F3F4F6", alignItems: "center", justifyContent: "center" }}>
+            <Feather name={isDark ? "moon" : "sun"} size={16} color={isDark ? "#60A5FA" : "#D97706"} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: C.text }}>{isDark ? "Dark Mode" : "Light Mode"}</Text>
+            <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.textMuted }}>Tap to switch theme</Text>
+          </View>
+          <Switch value={isDark} onValueChange={toggleTheme} trackColor={{ false: C.gray200, true: C.tint }} thumbColor="#fff" />
+        </View>
+      </View>
+
+      {/* Eden Score */}
+      <View style={{ marginHorizontal: 16, marginTop: 16, backgroundColor: C.surface, borderRadius: 18, borderWidth: 1, borderColor: C.border, padding: 16, flexDirection: "row", alignItems: "center", gap: 14 }}>
+        <View style={{ width: 48, height: 48, borderRadius: 14, backgroundColor: C.successLight, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ fontSize: 20, fontFamily: "Inter_700Bold", color: C.tint }}>{student.edenScore}</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: C.text }}>Eden Score</Text>
+          <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.textMuted }}>Your current performance rating</Text>
+        </View>
+      </View>
+
+      {/* Logout */}
+      <View style={{ marginHorizontal: 16, marginTop: 20 }}>
+        <SpringButton style={{ backgroundColor: C.urgentLight, borderRadius: 14, height: 50, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, borderWidth: 1, borderColor: C.urgent + "30" }} onPress={handleLogout}>
+          <Feather name="log-out" size={18} color={C.urgent} />
+          <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: C.urgent }}>Log out</Text>
+        </SpringButton>
+      </View>
+
+      <Text style={{ textAlign: "center", fontSize: 11, fontFamily: "Inter_400Regular", color: C.textMuted, marginTop: 24 }}>
+        Eden AI · Class 6–12 Study Companion
+      </Text>
+    </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  label: { fontSize: 12, fontFamily: "Inter_600SemiBold", letterSpacing: 0.3 },
+  input: { height: 48, borderRadius: 12, borderWidth: 1.5, paddingHorizontal: 14, fontSize: 15, fontFamily: "Inter_400Regular" },
+  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, borderWidth: 1.5 },
+});

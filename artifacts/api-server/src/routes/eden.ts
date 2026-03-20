@@ -473,7 +473,7 @@ router.delete("/students/:id/notes/:noteId", async (req, res) => {
 });
 
 // ============================================================
-// EXAM PREDICTOR — analyze CBSE PYQ patterns & predict questions
+// EXAM PREDICTOR — Full board-pattern exam paper generator
 // ============================================================
 router.post("/students/:id/exam-predictor", async (req, res) => {
   try {
@@ -488,61 +488,103 @@ router.post("/students/:id/exam-predictor", async (req, res) => {
     const cls = targetClass ?? student.class;
     const currentYear = new Date().getFullYear();
     const fromYear = currentYear - parseInt(String(yearsBack));
+    const clsNum = parseInt(cls);
+    const isBoardClass = clsNum === 10 || clsNum === 12;
+    const totalMarks = isBoardClass ? 80 : 60;
+    const duration = isBoardClass ? "3 Hours" : "2.5 Hours";
 
-    const prompt = `You are an expert CBSE exam analyst with deep knowledge of Class ${cls} question papers from ${fromYear} to ${currentYear - 1}.
+    // Build board-specific structure guidance
+    const structureGuide = isBoardClass ? `
+BOARD EXAM PATTERN (Class ${cls} CBSE):
+- Section A: 20 × 1 mark = 20 marks (MCQ, Assertion-Reason, True/False, VSA)
+- Section B: 5 × 2 marks = 10 marks (Short Answer I)
+- Section C: 6 × 3 marks = 18 marks (Short Answer II)  
+- Section D: 3 × 5 marks = 15 marks (Long Answer)
+- Section E: 3 × 4 marks = 12 marks (Case-study / Source-based) [for subjects like Science/SST/English]
+Total = ${totalMarks} marks, ${duration}
+Use questions from ACTUAL Class ${cls} CBSE board papers (2018-${currentYear - 1}).
+For Class 10/12, questions MUST follow the exact latest CBSE sample paper pattern.
+Include Competency-Based Questions (CBQ) as per NEP 2020 reforms.` : `
+SCHOOL EXAM PATTERN (Class ${cls}):
+- Section A: 10 × 1 mark = 10 marks (MCQ, T/F)
+- Section B: 5 × 2 marks = 10 marks (Short Answer)
+- Section C: 5 × 4 marks = 20 marks (Long Answer)
+- Section D: 2 × 5 marks = 10 marks (Value-based)
+Total = ${totalMarks} marks, ${duration}`;
 
-Analyze the CBSE Class ${cls} ${subject} previous year question papers from the last ${yearsBack} years and generate an exam prediction report.
+    const prompt = `You are an expert CBSE exam paper setter and analyst. You have detailed knowledge of EVERY Class ${cls} ${subject} CBSE board paper from ${fromYear} to ${currentYear - 1}.
 
-Respond ONLY with valid JSON in this exact format:
+${structureGuide}
+
+Generate a complete predicted exam paper for Class ${cls} ${subject} based on PYQ analysis.
+
+IMPORTANT RULES:
+1. Questions MUST be based on actual NCERT Class ${cls} ${subject} syllabus
+2. Use REAL topics that appeared in CBSE PYQs repeatedly
+3. Follow the EXACT marking scheme above
+4. MCQ options must be plausible with only one correct answer
+5. Long answer questions must require detailed explanation
+6. For Class 10/12: mark questions that appeared in board exams with high frequency
+
+Respond ONLY with this exact JSON structure:
 {
-  "analysis": {
-    "totalQuestionsAnalyzed": 120,
-    "examYearsAnalyzed": "${fromYear}–${currentYear - 1}",
-    "topFrequentTopics": [
-      {"topic": "Topic name", "frequency": 8, "avgMarks": 3, "trend": "increasing"},
-      {"topic": "Topic name", "frequency": 6, "avgMarks": 5, "trend": "stable"}
+  "examPaper": {
+    "title": "${currentYear}-${currentYear + 1} Predicted Paper",
+    "board": "CBSE",
+    "class": "${cls}",
+    "subject": "${subject}",
+    "totalMarks": ${totalMarks},
+    "duration": "${duration}",
+    "generalInstructions": [
+      "All questions are compulsory.",
+      "The question paper has five sections.",
+      "There is no overall choice. However, internal choices have been provided.",
+      "Figures to the right indicate full marks.",
+      "Write neatly and legibly."
     ],
-    "chapterWeightage": [
-      {"chapter": "Chapter name", "weightagePercent": 25, "mustStudy": true},
-      {"chapter": "Chapter name", "weightagePercent": 15, "mustStudy": true}
-    ],
-    "questionTypeBreakdown": [
-      {"type": "MCQ (1 mark)", "percentage": 20},
-      {"type": "Short Answer (2 marks)", "percentage": 30},
-      {"type": "Long Answer (5 marks)", "percentage": 25}
+    "sections": [
+      {
+        "name": "Section A",
+        "description": "Multiple Choice / Objective Questions",
+        "totalMarks": 20,
+        "questions": [
+          {
+            "qNo": 1,
+            "type": "mcq",
+            "question": "Full question text",
+            "options": ["(a) Option A", "(b) Option B", "(c) Option C", "(d) Option D"],
+            "correctAnswer": "(b) Option B",
+            "marks": 1,
+            "topic": "Topic name",
+            "chapter": "Chapter name",
+            "likelihood": "very_likely"
+          }
+        ]
+      }
     ]
   },
-  "predictedQuestions": [
-    {
-      "question": "Full question text here",
-      "marks": 3,
-      "topic": "Topic name",
-      "chapter": "Chapter name",
-      "likelihood": "very_likely",
-      "frequency": "Asked 6 times in last ${yearsBack} years",
-      "hint": "Think about..."
+  "pyqAnalysis": {
+    "totalPapersAnalyzed": ${yearsBack},
+    "yearsRange": "${fromYear}–${currentYear - 1}",
+    "topFrequentTopics": [
+      {"topic": "Topic", "timesAsked": 7, "avgMarks": 3, "trend": "increasing"}
+    ],
+    "chapterWeightage": [
+      {"chapter": "Chapter", "weightagePercent": 20, "mustStudy": true}
+    ],
+    "examStrategy": {
+      "mustDoTopics": ["Topic 1", "Topic 2"],
+      "lastMinuteTips": ["Tip 1", "Tip 2", "Tip 3"],
+      "expectedDifficulty": "${isBoardClass ? "board-level" : "moderate"}"
     }
-  ],
-  "examStrategy": {
-    "mustDoTopics": ["Topic 1", "Topic 2", "Topic 3"],
-    "skipIfShortOnTime": ["Topic A", "Topic B"],
-    "lastMinuteTips": ["Tip 1 (concise)", "Tip 2", "Tip 3"],
-    "expectedDifficulty": "moderate"
   }
 }
 
-Rules:
-- Use REAL Class ${cls} CBSE ${subject} syllabus topics
-- Base predictions on actual CBSE PYQ patterns — topics asked repeatedly are more likely
-- Include 8-10 predicted questions with high exam relevance
-- Vary question types: MCQ, short answer (2-3 marks), long answer (5 marks)
-- Mark likelihood as: "very_likely" (asked 5+ times), "likely" (asked 3-4 times), "possible" (asked 1-2 times)
-- Include hints for each question to guide revision
-- Make examStrategy genuinely useful for a Class ${cls} student`;
+Generate questions for ALL sections. For Section A include at least 10 questions. For other sections, follow the pattern. Make questions REAL and educationally sound, not trivial.`;
 
     const response = await openai.chat.completions.create({
       model: "gpt-5.2",
-      max_completion_tokens: 3000,
+      max_completion_tokens: 6000,
       messages: [{ role: "user", content: prompt }],
     });
 
@@ -551,10 +593,73 @@ Rules:
     if (!jsonMatch) return res.status(500).json({ error: "Failed to parse AI response" });
 
     const result = JSON.parse(jsonMatch[0]);
-    return res.json({ ...result, class: cls, subject, yearsBack, generatedAt: new Date().toISOString() });
+    return res.json({ ...result, generatedAt: new Date().toISOString() });
   } catch (err) {
     console.error("Exam predictor error:", err);
     return res.status(500).json({ error: "Failed to generate exam prediction" });
+  }
+});
+
+// Generate step-by-step solutions for an exam paper
+router.post("/students/:id/exam-solutions", async (req, res) => {
+  try {
+    const studentId = parseInt(req.params.id);
+    const { examPaper } = req.body;
+
+    if (!examPaper) return res.status(400).json({ error: "Exam paper is required" });
+
+    const [student] = await db.select().from(studentsTable).where(eq(studentsTable.id, studentId));
+    if (!student) return res.status(404).json({ error: "Student not found" });
+
+    // Collect all questions
+    const allQuestions: any[] = [];
+    for (const section of (examPaper.sections ?? [])) {
+      for (const q of (section.questions ?? [])) {
+        allQuestions.push({ qNo: q.qNo, section: section.name, question: q.question, type: q.type, marks: q.marks, topic: q.topic, chapter: q.chapter, correctAnswer: q.correctAnswer, options: q.options });
+      }
+    }
+
+    const prompt = `You are an expert CBSE teacher for Class ${examPaper.class} ${examPaper.subject}.
+
+Provide step-by-step board-style solutions for every question in this exam paper.
+
+Questions:
+${allQuestions.map(q => `Q${q.qNo} [${q.marks}m, ${q.type}] - ${q.question}${q.options ? "\nOptions: " + q.options.join(" | ") : ""}${q.correctAnswer ? "\nAnswer: " + q.correctAnswer : ""}`).join("\n\n")}
+
+Rules:
+1. For MCQs: State the correct answer and EXPLAIN why it is correct, and why each wrong option is incorrect
+2. For short/long answers: Write a complete, point-by-point answer that would score full marks in CBSE
+3. Use "Step 1:", "Step 2:" for numerical/derivation questions
+4. Keep language appropriate for Class ${examPaper.class} students
+5. For Class 10/12: follow CBSE marking scheme — mention where marks are awarded
+
+Respond with JSON:
+{
+  "solutions": [
+    {
+      "qNo": 1,
+      "solution": "Step-by-step solution here (use \\n for line breaks)",
+      "keyPoints": ["Key point 1", "Key point 2"],
+      "marksBreakdown": "1 mark for correct identification"
+    }
+  ]
+}`;
+
+    const response = await openai.chat.completions.create({
+      model: "gpt-5.2",
+      max_completion_tokens: 6000,
+      messages: [{ role: "user", content: prompt }],
+    });
+
+    const raw = response.choices[0]?.message?.content ?? "{}";
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) return res.status(500).json({ error: "Failed to parse solutions" });
+
+    const result = JSON.parse(jsonMatch[0]);
+    return res.json(result);
+  } catch (err) {
+    console.error("Solutions error:", err);
+    return res.status(500).json({ error: "Failed to generate solutions" });
   }
 });
 
@@ -563,12 +668,15 @@ Rules:
 // ============================================================
 function getClassContext(cls: string, subject: string): string {
   const contexts: Record<string, string> = {
-    "6": "Students in Class 6 are transitioning from primary school. They are learning foundational concepts. Use very simple language, analogies to everyday objects, and lots of encouragement.",
-    "7": "Class 7 students are building on Class 6 concepts. They can handle slightly more abstract thinking. Relate concepts to things they observe in daily life.",
-    "8": "Class 8 students are preparing for board-exam style thinking. They understand cause-effect relationships. Help them connect different concepts together.",
-    "9": "Class 9 students are entering the board exam years. They need to think analytically and understand applications. Help them think like an examiner.",
+    "6": "Class 6 students are transitioning from primary school. Use very simple language, everyday analogies, and lots of encouragement. Avoid complex terminology.",
+    "7": "Class 7 students are building on Class 6 concepts. They can handle slightly more abstract thinking. Relate to daily life examples.",
+    "8": "Class 8 students are developing analytical skills. They understand cause-effect relationships. Help them connect concepts together.",
+    "9": "Class 9 students are entering the board exam years. They need to think analytically. Help them understand applications and exam patterns.",
+    "10": "Class 10 is a BOARD EXAM year. Students need precise, exam-ready answers. Follow CBSE marking scheme. Teach them how to write answers that score full marks. Emphasize key terms, diagrams, and structured responses.",
+    "11": "Class 11 students are transitioning to senior secondary level with advanced concepts. Be thorough and conceptually clear. Prepare them for JEE/NEET/board level thinking.",
+    "12": "Class 12 is a BOARD EXAM year and the gateway to college. Be highly precise and exam-focused. Every answer should follow CBSE/ICSE board patterns. Students need answers that can score 5/5 in boards. Cover all aspects of the topic comprehensively.",
   };
-  return contexts[cls] ?? contexts["8"];
+  return contexts[cls] ?? contexts["9"];
 }
 
 function getAge(cls: string): string {
@@ -577,6 +685,9 @@ function getAge(cls: string): string {
     "7": "12-13",
     "8": "13-14",
     "9": "14-15",
+    "10": "15-16",
+    "11": "16-17",
+    "12": "17-18",
   };
   return ages[cls] ?? "13-14";
 }
