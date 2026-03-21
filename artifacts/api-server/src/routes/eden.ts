@@ -7,7 +7,7 @@ import {
   smartNotesTable,
   aiLogsTable,
 } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
 import twilio from "twilio";
 
@@ -98,6 +98,26 @@ router.post("/verify-otp", async (req, res) => {
   }
 });
 
+// FREE PLAN LIMITS
+const FREE_EXAM_PAPERS_PER_SUBJECT = 5;
+const FREE_NOTES_LIMIT = 10;
+const FREE_DOUBTS_PER_DAY = 20;
+
+function serializeStudent(s: any) {
+  return {
+    id: s.id,
+    fullName: s.fullName,
+    class: s.class,
+    board: s.board,
+    schoolName: s.schoolName,
+    parentWhatsapp: s.parentWhatsapp,
+    edenScore: s.edenScore,
+    plan: s.plan ?? "free",
+    planActivatedAt: s.planActivatedAt ?? null,
+    createdAt: s.createdAt,
+  };
+}
+
 // Create student
 router.post("/students", async (req, res) => {
   try {
@@ -114,17 +134,9 @@ router.post("/students", async (req, res) => {
       passwordHash: password,
       edenScore: 0,
       previousScore: 0,
+      plan: "free",
     }).returning();
-    return res.status(201).json({
-      id: student.id,
-      fullName: student.fullName,
-      class: student.class,
-      board: student.board,
-      schoolName: student.schoolName,
-      parentWhatsapp: student.parentWhatsapp,
-      edenScore: student.edenScore,
-      createdAt: student.createdAt,
-    });
+    return res.status(201).json(serializeStudent(student));
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: "Failed to create student" });
@@ -142,16 +154,7 @@ router.post("/students/login", async (req, res) => {
     if (!student || student.passwordHash !== password) {
       return res.status(401).json({ error: "Invalid credentials" });
     }
-    return res.json({
-      id: student.id,
-      fullName: student.fullName,
-      class: student.class,
-      board: student.board,
-      schoolName: student.schoolName,
-      parentWhatsapp: student.parentWhatsapp,
-      edenScore: student.edenScore,
-      createdAt: student.createdAt,
-    });
+    return res.json(serializeStudent(student));
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: "Login failed" });
@@ -164,16 +167,7 @@ router.get("/students/:id", async (req, res) => {
     const id = parseInt(req.params.id);
     const [student] = await db.select().from(studentsTable).where(eq(studentsTable.id, id));
     if (!student) return res.status(404).json({ error: "Student not found" });
-    return res.json({
-      id: student.id,
-      fullName: student.fullName,
-      class: student.class,
-      board: student.board,
-      schoolName: student.schoolName,
-      parentWhatsapp: student.parentWhatsapp,
-      edenScore: student.edenScore,
-      createdAt: student.createdAt,
-    });
+    return res.json(serializeStudent(student));
   } catch (err) {
     return res.status(500).json({ error: "Failed to get student" });
   }
@@ -190,18 +184,89 @@ router.put("/students/:id", async (req, res) => {
       .where(eq(studentsTable.id, id))
       .returning();
     if (!student) return res.status(404).json({ error: "Student not found" });
-    return res.json({
-      id: student.id,
-      fullName: student.fullName,
-      class: student.class,
-      board: student.board,
-      schoolName: student.schoolName,
-      parentWhatsapp: student.parentWhatsapp,
-      edenScore: student.edenScore,
-      createdAt: student.createdAt,
-    });
+    return res.json(serializeStudent(student));
   } catch (err) {
     return res.status(500).json({ error: "Failed to update student" });
+  }
+});
+
+// Usage stats for freemium tracking
+router.get("/students/:id/usage", async (req, res) => {
+  try {
+    const studentId = parseInt(req.params.id);
+    const [student] = await db.select().from(studentsTable).where(eq(studentsTable.id, studentId));
+    if (!student) return res.status(404).json({ error: "Student not found" });
+
+    const plan = student.plan ?? "free";
+
+    // Exam papers per subject
+    const examRows = await db
+      .select({
+        subject: aiLogsTable.subject,
+        count: sql<number>`count(*)`,
+      })
+      .from(aiLogsTable)
+      .where(sql`${aiLogsTable.studentId} = ${studentId} AND ${aiLogsTable.type} = 'exam'`)
+      .groupBy(aiLogsTable.subject);
+
+    const examUsage: Record<string, number> = {};
+    for (const row of examRows) {
+      if (row.subject) examUsage[row.subject] = Number(row.count);
+    }
+
+    // Notes count
+    const [notesRes] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(smartNotesTable)
+      .where(eq(smartNotesTable.studentId, studentId));
+    const notesUsed = Number(notesRes?.count ?? 0);
+
+    // Today's doubts
+    const [doubtsRes] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(aiLogsTable)
+      .where(sql`${aiLogsTable.studentId} = ${studentId} AND ${aiLogsTable.type} = 'doubt' AND DATE(${aiLogsTable.createdAt}) = CURRENT_DATE`);
+    const doubtsToday = Number(doubtsRes?.count ?? 0);
+
+    return res.json({
+      plan,
+      limits: {
+        examPapersPerSubject: plan === "paid" ? null : FREE_EXAM_PAPERS_PER_SUBJECT,
+        notesTotal: plan === "paid" ? null : FREE_NOTES_LIMIT,
+        doubtsPerDay: plan === "paid" ? null : FREE_DOUBTS_PER_DAY,
+      },
+      usage: {
+        examPapersPerSubject: examUsage,
+        notesTotal: notesUsed,
+        doubtsToday,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to get usage" });
+  }
+});
+
+// Upgrade student plan (admin only — verify with admin header)
+router.post("/students/:id/upgrade", async (req, res) => {
+  try {
+    const adminPhone = req.headers["x-admin-phone"];
+    if (adminPhone !== "7818093944") {
+      return res.status(403).json({ error: "Admin access required" });
+    }
+    const studentId = parseInt(req.params.id);
+    const { plan } = req.body;
+    if (!["free", "paid"].includes(plan)) {
+      return res.status(400).json({ error: "Invalid plan. Must be 'free' or 'paid'" });
+    }
+    const [student] = await db
+      .update(studentsTable)
+      .set({ plan, planActivatedAt: plan === "paid" ? new Date() : null })
+      .where(eq(studentsTable.id, studentId))
+      .returning();
+    if (!student) return res.status(404).json({ error: "Student not found" });
+    return res.json({ success: true, student: serializeStudent(student) });
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to upgrade plan" });
   }
 });
 
@@ -592,6 +657,24 @@ router.post("/students/:id/exam-predictor", async (req, res) => {
 
     const [student] = await db.select().from(studentsTable).where(eq(studentsTable.id, studentId));
     if (!student) return res.status(404).json({ error: "Student not found" });
+
+    // Freemium gate: free users get 5 papers per subject
+    if ((student.plan ?? "free") === "free") {
+      const [usageRes] = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(aiLogsTable)
+        .where(sql`${aiLogsTable.studentId} = ${studentId} AND ${aiLogsTable.type} = 'exam' AND lower(${aiLogsTable.subject}) = lower(${subject})`);
+      const used = Number(usageRes?.count ?? 0);
+      if (used >= FREE_EXAM_PAPERS_PER_SUBJECT) {
+        return res.status(403).json({
+          error: "FREE_LIMIT_REACHED",
+          message: `You've used all ${FREE_EXAM_PAPERS_PER_SUBJECT} free ${subject} exam papers. Upgrade to Eden Pro for unlimited papers.`,
+          used,
+          limit: FREE_EXAM_PAPERS_PER_SUBJECT,
+          subject,
+        });
+      }
+    }
 
     const cls = targetClass ?? student.class;
     const currentYear = new Date().getFullYear();

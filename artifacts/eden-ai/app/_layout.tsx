@@ -29,6 +29,7 @@ function RootLayoutNav() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="admin" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="exam-predictor" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="upgrade" options={{ animation: "slide_from_bottom" }} />
     </Stack>
   );
 }

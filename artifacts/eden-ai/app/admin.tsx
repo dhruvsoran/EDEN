@@ -163,6 +163,34 @@ function StudentsTab({ C }: { C: any }) {
     }
   }
 
+  async function doUpgrade(student: any) {
+    const newPlan = student.plan === "paid" ? "free" : "paid";
+    const label = newPlan === "paid" ? "Upgrade to Pro" : "Downgrade to Free";
+    const msg = `${label} for ${student.fullName}?`;
+    const doIt = async () => {
+      try {
+        const base = getApiUrl();
+        const res = await fetch(`${base}api/eden/students/${student.id}/upgrade`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-admin-phone": ADMIN_PHONE },
+          body: JSON.stringify({ plan: newPlan }),
+        });
+        if (!res.ok) throw new Error("Failed to update plan");
+        setStudents(prev => prev.map(s => s.id === student.id ? { ...s, plan: newPlan } : s));
+      } catch (e: any) {
+        Alert.alert("Error", e.message || "Failed to update plan");
+      }
+    };
+    if (Platform.OS === "web") {
+      if (window.confirm(msg)) doIt();
+    } else {
+      Alert.alert("Update Plan", msg, [
+        { text: "Cancel", style: "cancel" },
+        { text: label, onPress: doIt },
+      ]);
+    }
+  }
+
   if (loading) return <ActivityIndicator style={{ marginTop: 40 }} color={C.tint} />;
 
   return (
@@ -210,14 +238,29 @@ function StudentsTab({ C }: { C: any }) {
                         <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#D97706" }}>🎯 Board Year</Text>
                       </View>
                     )}
+                    <View style={{ backgroundColor: s.plan === "paid" ? "#F0FDF4" : C.backgroundSecondary, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, borderWidth: 1, borderColor: s.plan === "paid" ? "#10B981" : C.border }}>
+                      <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: s.plan === "paid" ? "#10B981" : C.textMuted }}>
+                        {s.plan === "paid" ? "⭐ Pro" : "Free"}
+                      </Text>
+                    </View>
                   </View>
                 </View>
-                <Pressable
-                  onPress={() => confirmDelete(s)}
-                  style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: C.urgentLight, alignItems: "center", justifyContent: "center" }}
-                >
-                  <Feather name="trash-2" size={15} color={C.urgent} />
-                </Pressable>
+                <View style={{ gap: 6, alignItems: "flex-end" }}>
+                  <Pressable
+                    onPress={() => confirmDelete(s)}
+                    style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: C.urgentLight, alignItems: "center", justifyContent: "center" }}
+                  >
+                    <Feather name="trash-2" size={15} color={C.urgent} />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => doUpgrade(s)}
+                    style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: s.plan === "paid" ? C.backgroundSecondary : "#10B981" }}
+                  >
+                    <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: s.plan === "paid" ? C.textMuted : "#fff" }}>
+                      {s.plan === "paid" ? "↓ Free" : "⭐ Pro"}
+                    </Text>
+                  </Pressable>
+                </View>
               </View>
               <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.borderLight }}>
                 <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.textMuted }}>

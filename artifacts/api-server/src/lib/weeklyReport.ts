@@ -1,4 +1,5 @@
 import cron from "node-cron";
+import { Router } from "express";
 import twilio from "twilio";
 import { db } from "@workspace/db";
 import {
@@ -8,7 +9,7 @@ import {
   studyPlansTable,
   aiLogsTable,
 } from "@workspace/db";
-import { eq, gte, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 function getTwilioClient() {
   const sid = process.env.TWILIO_ACCOUNT_SID;
@@ -25,64 +26,53 @@ function cleanPhone(phone: string): string {
   return phone;
 }
 
-function getSubjectEmoji(subject: string): string {
-  const map: Record<string, string> = {
-    Maths: "📐", Science: "🔬", Physics: "⚛️", Chemistry: "🧪",
-    Biology: "🧬", English: "📖", Hindi: "🇮🇳", History: "🏛️",
-    Geography: "🌍", Economics: "📈", Accountancy: "📊",
-    "Social Science": "🌐", "Business Studies": "💼",
-  };
-  return map[subject] ?? "📚";
-}
-
 async function sendWeeklyReport(student: any, stats: any) {
   const client = getTwilioClient();
   if (!client) {
-    console.log(`[WeeklyReport] No Twilio configured. Would have sent report for ${student.fullName} to ${student.parentWhatsapp}`);
+    console.log(`[WeeklyReport] No Twilio configured. Skipping ${student.fullName}`);
     return;
   }
 
-  const fromNumber = process.env.TWILIO_PHONE_NUMBER;
-  if (!fromNumber) return;
+  const whatsappFrom = process.env.TWILIO_WHATSAPP_NUMBER;
+  if (!whatsappFrom) {
+    console.log(`[WeeklyReport] TWILIO_WHATSAPP_NUMBER not set. Skipping ${student.fullName}`);
+    return;
+  }
 
   const cleanedParent = cleanPhone(student.parentWhatsapp);
+  const from = whatsappFrom.startsWith("whatsapp:") ? whatsappFrom : `whatsapp:${whatsappFrom}`;
+  const to = `whatsapp:${cleanedParent}`;
 
   const scoreChange = stats.scoreChange >= 0 ? `+${stats.scoreChange}` : `${stats.scoreChange}`;
   const scoreTrend = stats.scoreChange >= 0 ? "📈" : "📉";
   const streakEmoji = stats.streakDays >= 5 ? "🔥🔥🔥" : stats.streakDays >= 3 ? "🔥🔥" : stats.streakDays >= 1 ? "🔥" : "❄️";
+  const planTag = student.plan === "paid" ? "Eden Pro ⭐" : "Eden Free";
 
-  const weakAreas = stats.weakSubjects.length > 0
-    ? `⚠️ *Needs Attention:* ${stats.weakSubjects.map((s: string) => getSubjectEmoji(s) + " " + s).join(", ")}\n`
-    : "";
-
-  const message = `🎓 *Eden AI — Weekly Report*\n\n` +
-    `Hi! Here is this week's learning update for *${student.fullName}* (Class ${student.class} · ${student.board}).\n\n` +
-    `📊 *This Week's Activity*\n` +
-    `• Questions asked: *${stats.doubtsAsked}*\n` +
+  const message =
+    `🎓 *Eden AI — Weekly Report*\n` +
+    `_${planTag} · ${new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long" })}_\n\n` +
+    `Hi! Here's this week's learning update for *${student.fullName}* (Class ${student.class} · ${student.board}).\n\n` +
+    `📊 *Activity This Week*\n` +
+    `• Doubts asked: *${stats.doubtsAsked}*\n` +
     `• Notes created: *${stats.notesCreated}*\n` +
     `• Study plan followed: *${stats.planDays}/7 days*\n` +
     `• Exam papers practiced: *${stats.examPapers}*\n\n` +
     `⭐ *Eden Score: ${stats.edenScore}/100* ${scoreTrend} (${scoreChange} this week)\n` +
     `${streakEmoji} Streak: *${stats.streakDays} day${stats.streakDays !== 1 ? "s" : ""}*\n\n` +
-    weakAreas +
-    `\n✨ Keep encouraging ${student.fullName.split(" ")[0]} to ask more doubts — that's how they learn best!\n\n` +
-    `_Eden AI — Personalised learning for Class 6–12_`;
+    (stats.weakSubjects.length > 0 ? `⚠️ *Needs Attention:* ${stats.weakSubjects.join(", ")}\n\n` : "") +
+    `✨ Keep encouraging ${student.fullName.split(" ")[0]} to ask more doubts on Eden AI — that's how they learn best!\n\n` +
+    `_Powered by Eden AI — Personalised learning for Class 6–12_`;
 
   try {
-    const from = fromNumber.startsWith("whatsapp:") ? fromNumber : `whatsapp:${fromNumber}`;
-    await client.messages.create({
-      body: message,
-      from,
-      to: `whatsapp:${cleanedParent}`,
-    });
-    console.log(`[WeeklyReport] ✅ Sent to ${cleanedParent} for ${student.fullName}`);
+    await client.messages.create({ body: message, from, to });
+    console.log(`[WeeklyReport] ✅ Sent to ${to} for ${student.fullName}`);
   } catch (err: any) {
-    console.error(`[WeeklyReport] Failed for ${student.fullName}:`, err.message);
+    console.error(`[WeeklyReport] ❌ Failed for ${student.fullName}:`, err.message);
   }
 }
 
 async function runWeeklyReports() {
-  console.log("[WeeklyReport] Starting weekly report job...");
+  console.log("[WeeklyReport] 🚀 Starting weekly report job...");
   const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
   try {
@@ -93,7 +83,6 @@ async function runWeeklyReports() {
       try {
         if (!student.parentWhatsapp) continue;
 
-        // Get weekly stats
         const [doubtsRes] = await db
           .select({ count: sql<number>`count(*)` })
           .from(doubtSessionsTable)
@@ -114,10 +103,10 @@ async function runWeeklyReports() {
           .from(studyPlansTable)
           .where(eq(studyPlansTable.studentId, student.id));
 
-        const latestPlan = plans[plans.length - 1];
+        const latestPlan = plans[plans.length - 1] as any;
         const planDays = latestPlan?.followedDays ?? 0;
 
-        // Compute streak from DB (simple: count consecutive days with activity)
+        // Streak: count consecutive days with activity
         const recentLogs = await db
           .select({ date: sql<string>`DATE(${aiLogsTable.createdAt})` })
           .from(aiLogsTable)
@@ -156,12 +145,19 @@ async function runWeeklyReports() {
 }
 
 export function startWeeklyReportScheduler() {
-  // Every Sunday at 8:00 AM India time (IST = UTC+5:30 → 2:30 AM UTC)
-  // Cron: minute hour day month weekday
-  // 0 2 * * 0 = 2:30 AM UTC every Sunday
-  cron.schedule("30 2 * * 0", runWeeklyReports, {
-    timezone: "Asia/Kolkata",
-  });
-
-  console.log("[WeeklyReport] Scheduler registered: runs every Sunday at 8:00 AM IST");
+  // Every Sunday at 8:00 AM IST (UTC+5:30 → 2:30 AM UTC)
+  cron.schedule("30 2 * * 0", runWeeklyReports, { timezone: "Asia/Kolkata" });
+  console.log("[WeeklyReport] Scheduler registered: every Sunday 8:00 AM IST");
 }
+
+// Admin router: manual trigger endpoints
+export const weeklyReportRouter = Router();
+
+weeklyReportRouter.post("/weekly-report/trigger", async (req, res) => {
+  const adminPhone = req.headers["x-admin-phone"];
+  if (adminPhone !== "7818093944") {
+    return res.status(403).json({ error: "Admin access required" });
+  }
+  runWeeklyReports().catch(console.error);
+  return res.json({ success: true, message: "Weekly report job triggered in background." });
+});

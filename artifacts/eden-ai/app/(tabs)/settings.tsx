@@ -1,4 +1,6 @@
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   Alert,
@@ -142,6 +144,36 @@ export default function SettingsScreen() {
           </SpringButton>
         </View>
       </View>
+
+      {/* Plan Banner */}
+      {student.plan === "paid" ? (
+        <LinearGradient colors={["#10B981", "#047857"]} style={{ marginHorizontal: 16, marginTop: 14, borderRadius: 16, padding: 18, flexDirection: "row", alignItems: "center", gap: 14 }} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
+          <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ fontSize: 22 }}>⭐</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff" }}>Eden Pro Member</Text>
+            <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", marginTop: 2 }}>
+              Unlimited exam papers, notes & all features
+            </Text>
+          </View>
+        </LinearGradient>
+      ) : (
+        <Pressable onPress={() => router.push("/upgrade")}>
+          <LinearGradient colors={["#065F46", "#10B981"]} style={{ marginHorizontal: 16, marginTop: 14, borderRadius: 16, padding: 18, flexDirection: "row", alignItems: "center", gap: 14 }} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
+            <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" }}>
+              <Feather name="zap" size={20} color="#fff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff" }}>Upgrade to Eden Pro</Text>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", marginTop: 2 }}>
+                Unlimited exam papers · ₹199/month
+              </Text>
+            </View>
+            <Feather name="arrow-right" size={18} color="rgba(255,255,255,0.8)" />
+          </LinearGradient>
+        </Pressable>
+      )}
 
       {/* Edit form */}
       {editing && (

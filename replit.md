@@ -95,15 +95,41 @@ Signup is a 2-step flow:
 - Dev fallback: if Twilio not configured, OTP is auto-approved (logged to console only).
 - Phone numbers auto-normalized to E.164 (`+91` prefix) via `cleanPhone()`.
 
+## Freemium Plan System
+
+Students have two tiers, stored in `students.plan` column (`"free"` | `"paid"`).
+
+**Free tier limits:**
+- Exam Predictor: **5 papers per subject** (enforced on API, checked by counting `ai_logs` where `type='exam'` and `subject=X`)
+- Smart Notes: 10 notes total
+- AI Chat: 20 doubts per day
+
+**Paid (Eden Pro) tier:** Unlimited everything.
+
+**Plan management:**
+- Admin can upgrade/downgrade via the Students tab in the in-app admin screen (calls `POST /api/eden/students/:id/upgrade` with `x-admin-phone` header)
+- Students upgrade by contacting admin on WhatsApp (button in upgrade.tsx and settings.tsx)
+- Upgrade screen: `app/upgrade.tsx` — free vs pro comparison, feature list, WhatsApp CTA
+
+**API endpoints:**
+- `GET /api/eden/students/:id/usage` — returns plan, per-subject exam usage, notes count, daily doubts
+- `POST /api/eden/students/:id/upgrade` — admin-only (x-admin-phone header required), sets plan + planActivatedAt
+
+**Paywall flow (exam predictor):**
+1. Screen loads → fetches usage from `/usage` endpoint
+2. Usage bar shown below subject selector (X/5 for free users)
+3. If limit reached → button changes to "Upgrade to Eden Pro"
+4. API also enforces limit (returns 403 with `error: "FREE_LIMIT_REACHED"`)
+
 ## Weekly Parent WhatsApp Reports
 
 Every **Sunday at 8:00 AM IST**, a cron job sends a WhatsApp message to each student's parent with:
 - Weekly activity: doubts asked, notes created, plan days followed, exam papers practiced
-- Eden Score + change, streak days
-- Any subjects needing attention
+- Eden Score + change, streak days, plan tag (Eden Free / Eden Pro ⭐)
 
-**Setup:** `TWILIO_PHONE_NUMBER` must be a WhatsApp-enabled Twilio number (`whatsapp:+...`).
+**Setup:** `TWILIO_WHATSAPP_NUMBER` (the WhatsApp-enabled Twilio sandbox number, e.g. `whatsapp:+14155238886`) is the FROM number. `TWILIO_PHONE_NUMBER` is NOT used for WhatsApp reports.
 Scheduler is registered in `api-server/src/lib/weeklyReport.ts` and started from `index.ts`.
+Admin can trigger a manual report from `POST /api/eden/admin/weekly-report/trigger`.
 
 ## Exam Predictor — In-App Only
 

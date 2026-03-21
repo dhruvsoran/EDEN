@@ -2,10 +2,11 @@ import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,6 +19,8 @@ import { getApiUrl } from "@/lib/query-client";
 import { SpringButton } from "@/components/SpringButton";
 import { EmojiLoader } from "@/components/EmojiLoader";
 import type { ExamPaper } from "@/lib/generatePdf";
+
+const FREE_LIMIT = 5;
 
 const SUBJECTS = ["Maths", "Science", "English", "Hindi", "Social Science", "Physics", "Chemistry", "Biology", "History", "Geography", "Political Science", "Accountancy", "Economics", "Business Studies"];
 const CLASSES = ["6", "7", "8", "9", "10", "11", "12"];
@@ -145,14 +148,31 @@ export default function ExamPredictorScreen() {
   const [solutions, setSolutions] = useState<Solution[] | null>(null);
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<"paper" | "analysis" | "strategy">("paper");
+  const [examUsage, setExamUsage] = useState<Record<string, number>>({});
+  const [limitReached, setLimitReached] = useState(false);
 
+  const isPro = student?.plan === "paid";
   const isBoardClass = selectedClass === "10" || selectedClass === "12";
+  const subjectUsed = examUsage[selectedSubject] ?? 0;
+  const subjectLimitReached = !isPro && subjectUsed >= FREE_LIMIT;
+
+  useEffect(() => {
+    if (!student) return;
+    fetch(`${getApiUrl()}api/eden/students/${student.id}/usage`)
+      .then(r => r.json())
+      .then(data => {
+        if (data.usage?.examPapersPerSubject) setExamUsage(data.usage.examPapersPerSubject);
+      })
+      .catch(() => {});
+  }, [student?.id]);
 
   async function runPredictor() {
     if (!student) return;
+    if (subjectLimitReached) { setLimitReached(true); return; }
     setError("");
     setResult(null);
     setSolutions(null);
+    setLimitReached(false);
     setLoading(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
@@ -163,13 +183,19 @@ export default function ExamPredictorScreen() {
       });
       if (res.ok) {
         const data = await res.json();
-        console.log("API response:", JSON.stringify(data, null, 2));
         setResult(data);
+        // Update local usage count
+        setExamUsage(prev => ({ ...prev, [selectedSubject]: (prev[selectedSubject] ?? 0) + 1 }));
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         setActiveTab("paper");
       } else {
         const err = await res.json().catch(() => ({}));
-        setError(err.error ?? "Failed to generate prediction. Try again.");
+        if (err.error === "FREE_LIMIT_REACHED") {
+          setLimitReached(true);
+          setExamUsage(prev => ({ ...prev, [selectedSubject]: FREE_LIMIT }));
+        } else {
+          setError(err.error ?? "Failed to generate prediction. Try again.");
+        }
       }
     } catch {
       setError("Network error — check your connection.");
@@ -223,15 +249,67 @@ export default function ExamPredictorScreen() {
             {isBoardClass ? "🎯 Board exam analysis · Class 10 & 12 PYQs" : "AI-powered PYQ analysis"}
           </Text>
         </View>
-        <View style={{ backgroundColor: "rgba(255,255,255,0.2)", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 }}>
-          <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#fff" }}>AI</Text>
-        </View>
+        <Pressable
+          onPress={() => router.push("/upgrade")}
+          style={{ backgroundColor: isPro ? "rgba(255,255,255,0.25)" : "rgba(255,255,255,0.15)", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 5 }}
+        >
+          {isPro
+            ? <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#fff" }}>⭐ Pro</Text>
+            : <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#fff" }}>Free</Text>
+          }
+        </Pressable>
       </LinearGradient>
 
       {loading ? (
         <View style={{ flex: 1 }}>
           <EmojiLoader message={`Analysing ${selectedYears} years of Class ${selectedClass} ${selectedSubject} PYQs...`} emojis={["📄", "🔍", "📊", "🧠", "📝", "🎯"]} size={72} />
         </View>
+      ) : limitReached ? (
+        /* PAYWALL — shown when limit reached */
+        <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60, alignItems: "center" }} showsVerticalScrollIndicator={false}>
+          <View style={{ width: 80, height: 80, borderRadius: 24, backgroundColor: "#FEF3C7", alignItems: "center", justifyContent: "center", marginTop: 20, marginBottom: 16 }}>
+            <Text style={{ fontSize: 40 }}>🔒</Text>
+          </View>
+          <Text style={{ fontSize: 22, fontFamily: "Inter_700Bold", color: C.text, textAlign: "center", marginBottom: 8 }}>
+            {selectedSubject} Limit Reached
+          </Text>
+          <Text style={{ fontSize: 14, fontFamily: "Inter_400Regular", color: C.textSecondary, textAlign: "center", lineHeight: 22, marginBottom: 24 }}>
+            You've used all {FREE_LIMIT} free {selectedSubject} papers. Upgrade to Eden Pro for unlimited predicted papers across every subject.
+          </Text>
+
+          {/* Usage pills for all subjects */}
+          <View style={{ backgroundColor: C.surface, borderRadius: 16, borderWidth: 1, borderColor: C.border, padding: 16, width: "100%", marginBottom: 20 }}>
+            <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: C.text, marginBottom: 12 }}>Your usage</Text>
+            {Object.entries(examUsage).filter(([, v]) => v > 0).map(([sub, count]) => (
+              <View key={sub} style={{ marginBottom: 10 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: C.text }}>{sub}</Text>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: count >= FREE_LIMIT ? C.urgent : C.tint }}>{count}/{FREE_LIMIT}</Text>
+                </View>
+                <View style={{ height: 5, backgroundColor: C.backgroundSecondary, borderRadius: 3, overflow: "hidden" }}>
+                  <View style={{ height: "100%", borderRadius: 3, width: `${Math.min(100, (count / FREE_LIMIT) * 100)}%` as any, backgroundColor: count >= FREE_LIMIT ? "#EF4444" : C.tint }} />
+                </View>
+              </View>
+            ))}
+          </View>
+
+          <SpringButton
+            style={{ backgroundColor: "#10B981", borderRadius: 16, paddingVertical: 16, paddingHorizontal: 32, flexDirection: "row", alignItems: "center", gap: 10, width: "100%" }}
+            onPress={() => router.push("/upgrade")}
+            scaleDown={0.97}
+          >
+            <Feather name="zap" size={20} color="#fff" />
+            <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff", flex: 1, textAlign: "center" }}>Upgrade to Eden Pro</Text>
+          </SpringButton>
+
+          <SpringButton
+            style={{ marginTop: 12, paddingVertical: 12 }}
+            onPress={() => { setLimitReached(false); setSelectedSubject(Object.keys(examUsage).find(s => (examUsage[s] ?? 0) < FREE_LIMIT) ?? selectedSubject); }}
+            scaleDown={0.97}
+          >
+            <Text style={{ fontSize: 14, fontFamily: "Inter_500Medium", color: C.textSecondary }}>Try a different subject →</Text>
+          </SpringButton>
+        </ScrollView>
       ) : !result ? (
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }} showsVerticalScrollIndicator={false}>
           {/* Setup card */}
@@ -294,6 +372,30 @@ export default function ExamPredictorScreen() {
               </ScrollView>
             </View>
 
+            {/* Usage bar for free users */}
+            {!isPro && (
+              <View style={{ backgroundColor: subjectLimitReached ? "#FEF2F2" : C.backgroundSecondary, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: subjectLimitReached ? "#EF4444" : C.border }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 6 }}>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: subjectLimitReached ? "#DC2626" : C.text }}>
+                    {selectedSubject} papers used
+                  </Text>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: subjectLimitReached ? "#DC2626" : C.tint }}>
+                    {subjectUsed}/{FREE_LIMIT}
+                  </Text>
+                </View>
+                <View style={{ height: 6, backgroundColor: "rgba(0,0,0,0.06)", borderRadius: 3, overflow: "hidden" }}>
+                  <View style={{ height: "100%", borderRadius: 3, width: `${Math.min(100, (subjectUsed / FREE_LIMIT) * 100)}%` as any, backgroundColor: subjectLimitReached ? "#EF4444" : C.tint }} />
+                </View>
+                {subjectLimitReached && (
+                  <Pressable onPress={() => router.push("/upgrade")} style={{ marginTop: 8 }}>
+                    <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#DC2626" }}>
+                      🔒 Limit reached — Upgrade to Pro for unlimited papers →
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+            )}
+
             <View style={{ gap: 8 }}>
               <Text style={[styles.label, { color: C.textSecondary }]}>Analyse Previous</Text>
               <View style={{ flexDirection: "row", gap: 8 }}>
@@ -320,16 +422,29 @@ export default function ExamPredictorScreen() {
               </View>
             )}
 
-            <SpringButton
-              style={{ backgroundColor: C.tint, borderRadius: 14, height: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 }}
-              onPress={runPredictor}
-              scaleDown={0.97}
-            >
-              <Feather name="target" size={18} color="#fff" />
-              <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: "#fff" }}>
-                Generate Class {selectedClass} {selectedSubject} Paper
-              </Text>
-            </SpringButton>
+            {subjectLimitReached ? (
+              <SpringButton
+                style={{ backgroundColor: "#10B981", borderRadius: 14, height: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 }}
+                onPress={() => router.push("/upgrade")}
+                scaleDown={0.97}
+              >
+                <Feather name="zap" size={18} color="#fff" />
+                <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: "#fff" }}>
+                  Upgrade to Eden Pro — Unlimited Papers
+                </Text>
+              </SpringButton>
+            ) : (
+              <SpringButton
+                style={{ backgroundColor: C.tint, borderRadius: 14, height: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 }}
+                onPress={runPredictor}
+                scaleDown={0.97}
+              >
+                <Feather name="target" size={18} color="#fff" />
+                <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: "#fff" }}>
+                  Generate Class {selectedClass} {selectedSubject} Paper
+                </Text>
+              </SpringButton>
+            )}
           </View>
         </ScrollView>
       ) : (

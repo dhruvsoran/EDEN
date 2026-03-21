@@ -10,6 +10,8 @@ export type Student = {
   schoolName: string;
   parentWhatsapp: string;
   edenScore: number;
+  plan: "free" | "paid";
+  planActivatedAt: string | null;
   createdAt: string;
 };
 
@@ -36,7 +38,9 @@ export function StudentProvider({ children }: { children: React.ReactNode }) {
     try {
       const stored = await AsyncStorage.getItem("@eden_student");
       if (stored) {
-        setStudent(JSON.parse(stored));
+        const parsed = JSON.parse(stored);
+        // Ensure plan defaults exist for cached data
+        setStudent({ plan: "free", planActivatedAt: null, ...parsed });
       }
     } catch {}
     setIsLoading(false);
@@ -54,8 +58,9 @@ export function StudentProvider({ children }: { children: React.ReactNode }) {
       throw new Error(err.error || "Invalid credentials");
     }
     const s = await res.json();
-    setStudent(s);
-    await AsyncStorage.setItem("@eden_student", JSON.stringify(s));
+    const student: Student = { plan: "free", planActivatedAt: null, ...s };
+    setStudent(student);
+    await AsyncStorage.setItem("@eden_student", JSON.stringify(student));
   }
 
   async function signup(data: { fullName: string; class: string; board: string; schoolName: string; parentWhatsapp: string; password: string }) {
@@ -70,8 +75,9 @@ export function StudentProvider({ children }: { children: React.ReactNode }) {
       throw new Error(err.error || "Signup failed");
     }
     const s = await res.json();
-    setStudent(s);
-    await AsyncStorage.setItem("@eden_student", JSON.stringify(s));
+    const student: Student = { plan: "free", planActivatedAt: null, ...s };
+    setStudent(student);
+    await AsyncStorage.setItem("@eden_student", JSON.stringify(student));
   }
 
   function logout() {
@@ -85,8 +91,9 @@ export function StudentProvider({ children }: { children: React.ReactNode }) {
     const res = await fetch(`${base}api/eden/students/${student.id}`);
     if (res.ok) {
       const s = await res.json();
-      setStudent(s);
-      await AsyncStorage.setItem("@eden_student", JSON.stringify(s));
+      const updated: Student = { plan: "free", planActivatedAt: null, ...s };
+      setStudent(updated);
+      await AsyncStorage.setItem("@eden_student", JSON.stringify(updated));
     }
   }
 

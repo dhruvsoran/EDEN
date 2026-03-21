@@ -12,6 +12,8 @@ export const studentsTable = pgTable("students", {
   passwordHash: text("password_hash").notNull(),
   edenScore: integer("eden_score").notNull().default(0),
   previousScore: integer("previous_score").notNull().default(0),
+  plan: text("plan").notNull().default("free"),
+  planActivatedAt: timestamp("plan_activated_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
