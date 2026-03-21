@@ -9,6 +9,26 @@ import {
 } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
+import twilio from "twilio";
+
+// Twilio client (lazy init)
+function getTwilioClient() {
+  const sid = process.env.TWILIO_ACCOUNT_SID;
+  const token = process.env.TWILIO_AUTH_TOKEN;
+  if (!sid || !token) return null;
+  return twilio(sid, token);
+}
+
+// In-memory OTP store: phone → { otp, expiry }
+const otpStore = new Map<string, { otp: string; expiry: number }>();
+
+function cleanPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("0")) return "+91" + digits.slice(1);
+  if (digits.length === 10) return "+91" + digits;
+  if (!phone.startsWith("+")) return "+" + digits;
+  return phone;
+}
 
 async function logAiActivity(studentId: number, type: string, subject?: string, topic?: string, prompt?: string, response?: string, metadata?: any) {
   try {
@@ -25,6 +45,61 @@ async function logAiActivity(studentId: number, type: string, subject?: string, 
 }
 
 const router: IRouter = Router();
+
+// Send WhatsApp OTP
+router.post("/send-otp", async (req, res) => {
+  try {
+    const { phone } = req.body;
+    if (!phone) return res.status(400).json({ error: "Phone number required" });
+
+    const cleaned = cleanPhone(phone.toString().trim());
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    otpStore.set(cleaned, { otp, expiry: Date.now() + 10 * 60 * 1000 });
+
+    const client = getTwilioClient();
+    if (!client || !process.env.TWILIO_PHONE_NUMBER) {
+      // Dev fallback: log OTP (no Twilio configured)
+      console.log(`[OTP] ${cleaned}: ${otp}`);
+      return res.json({ success: true, dev: true, otp });
+    }
+
+    const fromNumber = process.env.TWILIO_PHONE_NUMBER.startsWith("whatsapp:") 
+      ? process.env.TWILIO_PHONE_NUMBER 
+      : `whatsapp:${process.env.TWILIO_PHONE_NUMBER}`;
+
+    await client.messages.create({
+      body: `🎓 *Eden AI Verification*\n\nYour OTP is: *${otp}*\n\nThis code expires in 10 minutes.\n\nDo not share this code with anyone.`,
+      from: fromNumber,
+      to: `whatsapp:${cleaned}`,
+    });
+
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error("OTP send error:", err);
+    return res.status(500).json({ error: "Failed to send OTP. Please check the WhatsApp number and try again." });
+  }
+});
+
+// Verify WhatsApp OTP
+router.post("/verify-otp", (req, res) => {
+  const { phone, otp } = req.body;
+  if (!phone || !otp) return res.status(400).json({ error: "Phone and OTP required" });
+
+  const cleaned = cleanPhone(phone.toString().trim());
+  const stored = otpStore.get(cleaned);
+
+  if (!stored) return res.status(400).json({ error: "OTP expired or not sent. Please request a new OTP." });
+  if (Date.now() > stored.expiry) {
+    otpStore.delete(cleaned);
+    return res.status(400).json({ error: "OTP has expired. Please request a new one." });
+  }
+  if (stored.otp !== otp.toString().trim()) {
+    return res.status(400).json({ error: "Incorrect OTP. Please check and try again." });
+  }
+
+  otpStore.delete(cleaned);
+  return res.json({ success: true, verified: true });
+});
 
 // Create student
 router.post("/students", async (req, res) => {
@@ -133,7 +208,7 @@ router.put("/students/:id", async (req, res) => {
   }
 });
 
-// Socratic doubt session (streaming) — personalized to student's class
+// Socratic doubt session (streaming)
 router.post("/students/:id/doubt-sessions", async (req, res) => {
   try {
     const studentId = parseInt(req.params.id);
@@ -244,7 +319,7 @@ router.get("/students/:id/study-plan", async (req, res) => {
   }
 });
 
-// Generate AI-powered study plan personalised to student's class
+// Generate AI study plan
 router.post("/students/:id/study-plan", async (req, res) => {
   try {
     const studentId = parseInt(req.params.id);
@@ -415,7 +490,7 @@ router.get("/students/:id/notes", async (req, res) => {
   }
 });
 
-// Generate AI note — personalised to student's class
+// Generate AI note
 router.post("/students/:id/notes", async (req, res) => {
   try {
     const studentId = parseInt(req.params.id);
@@ -424,18 +499,40 @@ router.post("/students/:id/notes", async (req, res) => {
     const [student] = await db.select().from(studentsTable).where(eq(studentsTable.id, studentId));
     if (!student) return res.status(404).json({ error: "Student not found" });
 
-    const prompt = `Create concise revision notes for a Class ${student.class} ${student.board} student on:
+    const prompt = `Create structured revision notes for a Class ${student.class} ${student.board} student on:
 Subject: ${subject}
 Topic: ${topic}
 
-Format (plain text only, no markdown symbols):
-Start with a 1-sentence overview of the topic.
-Then list 6-8 key points, each starting with a bullet (•).
-Then write "KEY TERMS:" followed by 4-6 important terms with short definitions (term: definition).
-End with "EXAM TIP:" and 1-2 sentences on what examiners typically ask about this topic in Class ${student.class} ${student.board} exams.
+Use EXACTLY this format with these section headers:
 
-Make the language appropriate for a Class ${student.class} student (age ${getAge(student.class)}).
-Keep total under 350 words. Use Indian examples where relevant.`;
+OVERVIEW:
+Write 2 sentences explaining what this topic is and why it matters.
+
+KEY CONCEPTS:
+- Concept 1 — explanation
+- Concept 2 — explanation
+- Concept 3 — explanation
+(6-8 bullet points total)
+
+FORMULAS & RULES:
+- Formula/Rule 1
+- Formula/Rule 2
+(skip this section if not applicable)
+
+DIAGRAM NOTE:
+Describe 1 simple diagram or visual that helps understand this topic.
+
+COMMON MISTAKES:
+- Mistake students make 1
+- Mistake students make 2
+
+EXAM TIP:
+1-2 sentences on exactly what CBSE Class ${student.class} examiners ask.
+
+KEY TERMS:
+term1 | term2 | term3 | term4 | term5
+
+Keep language simple for Class ${student.class} (age ${getAge(student.class)}). Under 400 words total.`;
 
     const response = await openai.chat.completions.create({
       model: "gpt-5.2",
@@ -445,12 +542,13 @@ Keep total under 350 words. Use Indian examples where relevant.`;
 
     const content = response.choices[0]?.message?.content ?? "";
 
-    const keyTermsMatch = content.match(/KEY TERMS:([\s\S]*?)(?:EXAM TIP:|$)/i);
+    // Extract key terms from pipe-separated KEY TERMS line
+    const keyTermsMatch = content.match(/KEY TERMS:\s*\n?(.*)/i);
     let keyTerms: string[] = [];
     if (keyTermsMatch) {
       keyTerms = keyTermsMatch[1]
-        .split("\n")
-        .map(line => line.split(":")[0].replace(/^[•\-\*\s]+/, "").trim())
+        .split("|")
+        .map(t => t.trim())
         .filter(t => t.length > 0 && t.length < 40)
         .slice(0, 6);
     }
@@ -486,7 +584,7 @@ router.delete("/students/:id/notes/:noteId", async (req, res) => {
 });
 
 // ============================================================
-// EXAM PREDICTOR — Full board-pattern exam paper generator
+// EXAM PREDICTOR
 // ============================================================
 router.post("/students/:id/exam-predictor", async (req, res) => {
   try {
@@ -510,9 +608,9 @@ router.post("/students/:id/exam-predictor", async (req, res) => {
 BOARD EXAM PATTERN (Class ${cls} CBSE):
 - Section A: 20 × 1 mark = 20 marks (MCQ, Assertion-Reason, True/False, VSA)
 - Section B: 5 × 2 marks = 10 marks (Short Answer I)
-- Section C: 6 × 3 marks = 18 marks (Short Answer II)  
+- Section C: 6 × 3 marks = 18 marks (Short Answer II)
 - Section D: 3 × 5 marks = 15 marks (Long Answer)
-- Section E: 3 × 4 marks = 12 marks (Case-study / Source-based) [for subjects like Science/SST/English]
+- Section E: 3 × 4 marks = 12 marks (Case-study / Source-based)
 Total = ${totalMarks} marks, ${duration}
 Use questions from ACTUAL Class ${cls} CBSE board papers (2018-${currentYear - 1}).
 For Class 10/12, questions MUST follow the exact latest CBSE sample paper pattern.
@@ -592,13 +690,23 @@ Respond ONLY with this exact JSON structure:
   }
 }
 
-Generate questions for ALL sections. For Section A include at least 10 questions. For other sections, follow the pattern. Make questions REAL and educationally sound, not trivial.`;
+Generate questions for ALL sections. For Section A include at least 10 questions. Make questions REAL and educationally sound.`;
 
     const response = await openai.chat.completions.create({
       model: "gpt-5.2",
-      max_completion_tokens: 10000, // ✅ FIX 1: increased from 6000
+      max_completion_tokens: 10000,
       messages: [{ role: "user", content: prompt }],
     });
+
+    // ✅ TOKEN LOGGING
+    const usage = response.usage;
+    console.log("=== EXAM PREDICTOR TOKEN USAGE ===");
+    console.log("Input tokens:", usage?.prompt_tokens);
+    console.log("Output tokens:", usage?.completion_tokens);
+    console.log("Total tokens:", usage?.total_tokens);
+    const cost = ((usage?.prompt_tokens ?? 0) * 0.0000025) + ((usage?.completion_tokens ?? 0) * 0.00001);
+    console.log("Estimated cost: $" + cost.toFixed(4));
+    console.log("==================================");
 
     const raw = response.choices[0]?.message?.content ?? "{}";
     const jsonMatch = raw.match(/\{[\s\S]*\}/);
@@ -606,14 +714,13 @@ Generate questions for ALL sections. For Section A include at least 10 questions
 
     const result = JSON.parse(jsonMatch[0]);
 
-    // ✅ FIX 2: validate before returning
     if (!result.examPaper || !result.examPaper.sections || result.examPaper.sections.length === 0) {
       return res.status(500).json({ error: "AI returned incomplete paper. Please try again." });
     }
 
-    const studentId2 = parseInt(req.params.id);
-    const { subject: sub, examClass } = req.body;
-    logAiActivity(studentId2, "exam", sub, `Class ${examClass} Board Exam`, `Generate board exam paper`, JSON.stringify(result.examPaper?.title ?? "").slice(0, 500), { examClass });
+    // ✅ FIXED: removed duplicate studentId2, using existing studentId
+    logAiActivity(studentId, "exam", subject, `Class ${cls} ${subject} Paper`, `Generate board exam paper`, result.examPaper?.title ?? "", { cls });
+
     return res.json({ ...result, generatedAt: new Date().toISOString() });
   } catch (err) {
     console.error("Exam predictor error:", err);
@@ -621,7 +728,7 @@ Generate questions for ALL sections. For Section A include at least 10 questions
   }
 });
 
-// Generate step-by-step solutions for an exam paper
+// Generate solutions
 router.post("/students/:id/exam-solutions", async (req, res) => {
   try {
     const studentId = parseInt(req.params.id);
@@ -647,11 +754,11 @@ Questions:
 ${allQuestions.map(q => `Q${q.qNo} [${q.marks}m, ${q.type}] - ${q.question}${q.options ? "\nOptions: " + q.options.join(" | ") : ""}${q.correctAnswer ? "\nAnswer: " + q.correctAnswer : ""}`).join("\n\n")}
 
 Rules:
-1. For MCQs: State the correct answer and EXPLAIN why it is correct, and why each wrong option is incorrect
-2. For short/long answers: Write a complete, point-by-point answer that would score full marks in CBSE
-3. Use "Step 1:", "Step 2:" for numerical/derivation questions
+1. For MCQs: State the correct answer and EXPLAIN why it is correct
+2. For short/long answers: Write a complete point-by-point answer for full CBSE marks
+3. Use "Step 1:", "Step 2:" for numerical questions
 4. Keep language appropriate for Class ${examPaper.class} students
-5. For Class 10/12: follow CBSE marking scheme — mention where marks are awarded
+5. For Class 10/12: follow CBSE marking scheme
 
 Respond with JSON:
 {
@@ -667,9 +774,19 @@ Respond with JSON:
 
     const response = await openai.chat.completions.create({
       model: "gpt-5.2",
-      max_completion_tokens: 10000, // ✅ FIX 3: increased from 6000
+      max_completion_tokens: 10000,
       messages: [{ role: "user", content: prompt }],
     });
+
+    // ✅ TOKEN LOGGING for solutions
+    const usage = response.usage;
+    console.log("=== SOLUTIONS TOKEN USAGE ===");
+    console.log("Input tokens:", usage?.prompt_tokens);
+    console.log("Output tokens:", usage?.completion_tokens);
+    console.log("Total tokens:", usage?.total_tokens);
+    const cost = ((usage?.prompt_tokens ?? 0) * 0.0000025) + ((usage?.completion_tokens ?? 0) * 0.00001);
+    console.log("Estimated cost: $" + cost.toFixed(4));
+    console.log("=============================");
 
     const raw = response.choices[0]?.message?.content ?? "{}";
     const jsonMatch = raw.match(/\{[\s\S]*\}/);

@@ -18,7 +18,6 @@ import { getApiUrl } from "@/lib/query-client";
 import { SpringButton } from "@/components/SpringButton";
 import { GlassCard } from "@/components/GlassCard";
 import { Confetti } from "@/components/Confetti";
-import { EmojiLoader } from "@/components/EmojiLoader";
 
 type SmartNote = {
   id: number;
@@ -32,6 +31,16 @@ type SmartNote = {
 const ALL_SUBJECTS = ["All", "Maths", "Science", "English", "Hindi", "Social Science"];
 const SUBJECTS = ALL_SUBJECTS.slice(1);
 
+const SECTION_HEADERS = [
+  "OVERVIEW:",
+  "KEY CONCEPTS:",
+  "FORMULAS & RULES:",
+  "DIAGRAM NOTE:",
+  "COMMON MISTAKES:",
+  "EXAM TIP:",
+  "KEY TERMS:",
+];
+
 function subjectColor(subject: string): string {
   const map: Record<string, string> = {
     Maths: "#2D6BE4",
@@ -41,6 +50,111 @@ function subjectColor(subject: string): string {
     "Social Science": "#9B59B6",
   };
   return map[subject] ?? "#7A9686";
+}
+
+function NoteContent({ content, keyTerms, color, C }: {
+  content: string;
+  keyTerms: string[];
+  color: string;
+  C: any;
+}) {
+  const lines = content.split("\n");
+
+  return (
+    <View style={{ gap: 2 }}>
+      {lines.map((line, i) => {
+        const trimmed = line.trim();
+        if (!trimmed) return null;
+
+        const isKeyTermsHeader = trimmed.startsWith("KEY TERMS:");
+        if (isKeyTermsHeader) return null;
+
+        const isDiagram = trimmed.startsWith("DIAGRAM NOTE:");
+        const isExamTip = trimmed.startsWith("EXAM TIP:");
+        const isHeader = SECTION_HEADERS.some(h => trimmed.startsWith(h));
+        const isBullet = trimmed.startsWith("•") || trimmed.startsWith("-");
+
+        if (isDiagram) {
+          const text = trimmed.replace("DIAGRAM NOTE:", "").trim();
+          return (
+            <View key={i} style={{ backgroundColor: "#EFF6FF", borderRadius: 12, padding: 12, marginVertical: 8, borderWidth: 1, borderColor: "#BFDBFE", flexDirection: "row", gap: 10 }}>
+              <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: "#DBEAFE", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                <Feather name="image" size={16} color="#2563EB" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: "#2563EB", marginBottom: 4, letterSpacing: 0.5 }}>DIAGRAM TIP</Text>
+                <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: "#1E40AF", lineHeight: 19 }}>{text}</Text>
+              </View>
+            </View>
+          );
+        }
+
+        if (isExamTip) {
+          const text = trimmed.replace("EXAM TIP:", "").trim();
+          return (
+            <View key={i} style={{ backgroundColor: "#FFFBEB", borderRadius: 12, padding: 12, marginVertical: 8, borderWidth: 1, borderColor: "#FDE68A", flexDirection: "row", gap: 10 }}>
+              <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: "#FEF3C7", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                <Feather name="star" size={16} color="#D97706" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: "#D97706", marginBottom: 4, letterSpacing: 0.5 }}>EXAM TIP</Text>
+                <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#92400E", lineHeight: 19 }}>{text}</Text>
+              </View>
+            </View>
+          );
+        }
+
+        if (isHeader) {
+          const label = trimmed.replace(":", "");
+          return (
+            <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14, marginBottom: 6 }}>
+              <View style={{ width: 3, height: 14, borderRadius: 2, backgroundColor: color }} />
+              <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: color, textTransform: "uppercase", letterSpacing: 0.8 }}>
+                {label}
+              </Text>
+            </View>
+          );
+        }
+
+        if (isBullet) {
+          return (
+            <View key={i} style={{ flexDirection: "row", gap: 10, marginBottom: 6, paddingLeft: 4 }}>
+              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color, marginTop: 8, flexShrink: 0 }} />
+              <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: C.textSecondary, lineHeight: 21, flex: 1 }}>
+                {trimmed.replace(/^[•\-]\s*/, "")}
+              </Text>
+            </View>
+          );
+        }
+
+        return (
+          <Text key={i} style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: C.textSecondary, lineHeight: 21, marginBottom: 3 }}>
+            {trimmed}
+          </Text>
+        );
+      })}
+
+      {/* Key Terms */}
+      {keyTerms.length > 0 && (
+        <View style={{ marginTop: 16, gap: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <View style={{ width: 3, height: 14, borderRadius: 2, backgroundColor: color }} />
+            <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: color, textTransform: "uppercase", letterSpacing: 0.8 }}>
+              Key Terms
+            </Text>
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            {keyTerms.map((term, i) => (
+              <View key={i} style={{ backgroundColor: color + "18", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: color + "30", flexDirection: "row", alignItems: "center", gap: 5 }}>
+                <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: color }} />
+                <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: color }}>{term}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
+    </View>
+  );
 }
 
 export default function NotesScreen() {
@@ -124,7 +238,6 @@ export default function NotesScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.background }}>
-      {/* Confetti */}
       <Confetti visible={showConfetti} onDone={() => setShowConfetti(false)} />
 
       {/* Header */}
@@ -179,17 +292,15 @@ export default function NotesScreen() {
 
           <View style={{ gap: 8, marginBottom: 14 }}>
             <Text style={[styles.label, { color: C.textSecondary }]}>Topic</Text>
-            <View>
-              <TextInput
-                style={[styles.topicInput, { backgroundColor: C.backgroundSecondary, borderColor: newTopic.trim() ? C.tint : error ? C.urgent : C.border, color: C.text }]}
-                value={newTopic}
-                onChangeText={(t) => { setNewTopic(t); if (error) setError(""); }}
-                placeholder="e.g. Photosynthesis, Fractions, French Revolution..."
-                placeholderTextColor={C.textMuted}
-                returnKeyType="done"
-                onSubmitEditing={generateNote}
-              />
-            </View>
+            <TextInput
+              style={[styles.topicInput, { backgroundColor: C.backgroundSecondary, borderColor: newTopic.trim() ? C.tint : error ? C.urgent : C.border, color: C.text }]}
+              value={newTopic}
+              onChangeText={(t) => { setNewTopic(t); if (error) setError(""); }}
+              placeholder="e.g. Photosynthesis, Fractions, French Revolution..."
+              placeholderTextColor={C.textMuted}
+              returnKeyType="done"
+              onSubmitEditing={generateNote}
+            />
             <Text style={{ fontSize: 11, color: C.textMuted, fontFamily: "Inter_400Regular" }}>
               Be specific — the more precise, the better the notes.
             </Text>
@@ -251,6 +362,7 @@ export default function NotesScreen() {
                 style={[styles.noteCard, { backgroundColor: C.surface, borderColor: isExpanded ? color + "60" : C.border, borderWidth: isExpanded ? 2 : 1.5 }]}
                 onPress={() => setExpandedNote(isExpanded ? null : note.id)}
               >
+                {/* Note header */}
                 <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 12, flex: 1 }}>
                     <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: color, marginTop: 3 }} />
@@ -267,22 +379,16 @@ export default function NotesScreen() {
                   </View>
                 </View>
 
+                {/* Expanded content */}
                 {isExpanded && (
                   <>
                     <View style={{ height: 1, backgroundColor: C.borderLight, marginVertical: 14 }} />
-                    <Text style={{ fontSize: 14, fontFamily: "Inter_400Regular", color: C.textSecondary, lineHeight: 22 }}>{note.content}</Text>
-                    {note.keyTerms.length > 0 && (
-                      <View style={{ marginTop: 14, gap: 8 }}>
-                        <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: C.textMuted, textTransform: "uppercase", letterSpacing: 0.5 }}>Key Terms</Text>
-                        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                          {note.keyTerms.map((term, i) => (
-                            <View key={i} style={{ backgroundColor: color + "18", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: color + "30" }}>
-                              <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: color }}>{term}</Text>
-                            </View>
-                          ))}
-                        </View>
-                      </View>
-                    )}
+                    <NoteContent
+                      content={note.content}
+                      keyTerms={note.keyTerms}
+                      color={color}
+                      C={C}
+                    />
                   </>
                 )}
               </SpringButton>

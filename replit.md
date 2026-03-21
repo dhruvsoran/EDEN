@@ -71,23 +71,28 @@ A cross-platform Expo mobile app for **Class 6–12** Indian students.
 
 **API base:** All API calls use `getApiUrl()` from `lib/query-client.ts` which reads `EXPO_PUBLIC_DOMAIN`.
 
-## Eden Admin Panel
+## Admin Access (In-App Only)
 
-React+Vite web app at `/admin/` for admin phone `7818093944`.
+Admin access is **inside the Eden AI mobile app**, not a separate panel.
 
-**Features:**
-- Login: phone number verified against admin phone
-- Dashboard: total students, AI calls, notes, sessions; new students/AI calls this week; class/board/feature usage charts
-- Students: searchable/filterable table; Class 10/12 get 🎯 badge; inline delete with confirmation
-- Student Detail: profile info, AI log viewer (filterable by type), notes list with tabs
-- AI Logs: global log feed with type/search filter, pagination; click student name → student detail
+**Login:** Name = `Dhruv Soran`, Password = `199999` → bypasses backend and routes to `/admin` screen.
 
-**Tech:**
-- wouter for client-side routing (base: `/admin/`)
-- React Query for data fetching (30s staleTime)
-- Tailwind CSS (emerald primary color scheme)
-- Admin auth via `x-admin-phone` header; stored in `sessionStorage`
-- All pages in `artifacts/admin/src/pages/`; API helper in `artifacts/admin/src/lib/api.ts`
+**`app/admin.tsx` features:**
+- Dashboard: stats grid (students, AI calls, notes, sessions), this week summary, class distribution bar chart, AI feature usage breakdown
+- Students: searchable list with Eden Score, AI call count, board year badge; delete with confirmation
+- AI Logs: filterable by type (doubt/note/exam/plan); shows student name, subject, topic, prompt preview
+
+**API:** Admin screen calls `/api/admin/` with `x-admin-phone: 7818093944` header (middleware in `admin.ts`).
+
+## WhatsApp OTP Verification
+
+Signup is a 2-step flow:
+1. Fill form → tap "Send OTP to WhatsApp" → calls `POST /api/eden/send-otp` with parent's number
+2. Enter 6-digit OTP → calls `POST /api/eden/verify-otp` → on success, creates account
+
+**Twilio config:** `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` secrets required.
+Dev fallback: if Twilio not configured, OTP is logged to API server console and returned in response body.
+OTPs stored in-memory Map with 10-minute expiry. Phone numbers auto-normalized to E.164 (`+91` prefix).
 
 ## API Server
 

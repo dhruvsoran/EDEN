@@ -2,44 +2,53 @@ import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
   Platform,
+  ActivityIndicator,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
-import Colors from "@/constants/colors";
 import { useStudent } from "@/context/StudentContext";
+import { useColors } from "@/hooks/useColors";
+
+const ADMIN_NAME = "Dhruv Soran";
+const ADMIN_PASSWORD = "199999";
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const { login } = useStudent();
-  const C = Colors.light;
+  const C = useColors();
 
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
   const [showPwd, setShowPwd] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const botPad = Platform.OS === "web" ? 34 : insets.bottom;
 
   async function handleLogin() {
+    setError("");
     if (!fullName.trim() || !password.trim()) {
-      Alert.alert("Missing info", "Please enter your name and password.");
+      setError("Please enter your name and password.");
       return;
     }
     setLoading(true);
     try {
+      // Admin bypass — no backend call needed
+      if (fullName.trim() === ADMIN_NAME && password === ADMIN_PASSWORD) {
+        router.replace("/admin" as any);
+        return;
+      }
       await login(fullName.trim(), password);
       router.replace("/(tabs)");
     } catch (e: any) {
-      Alert.alert("Login failed", e.message || "Please check your credentials.");
+      setError(e.message || "Login failed. Please check your credentials.");
     } finally {
       setLoading(false);
     }
@@ -47,25 +56,26 @@ export default function LoginScreen() {
 
   return (
     <KeyboardAwareScrollViewCompat
-      style={{ flex: 1, backgroundColor: C.offWhite }}
-      contentContainerStyle={[styles.content, { paddingTop: topPad + 16, paddingBottom: botPad + 24 }]}
+      style={{ flex: 1, backgroundColor: C.background }}
+      contentContainerStyle={{ paddingHorizontal: 24, paddingTop: topPad + 16, paddingBottom: botPad + 24, flexGrow: 1 }}
       bottomOffset={60}
     >
-      {/* Back */}
-      <Pressable onPress={() => router.back()} style={styles.back}>
-        <Feather name="arrow-left" size={22} color={C.textDark} />
+      <Pressable onPress={() => router.back()} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", marginLeft: -8 }}>
+        <Feather name="arrow-left" size={22} color={C.text} />
       </Pressable>
 
-      <View style={styles.header}>
-        <Text style={styles.title}>Welcome back</Text>
-        <Text style={styles.subtitle}>Sign in to continue your learning journey</Text>
+      <View style={{ marginTop: 24, marginBottom: 40 }}>
+        <Text style={{ fontSize: 30, fontFamily: "Inter_700Bold", color: C.text, letterSpacing: -0.5 }}>Welcome back</Text>
+        <Text style={{ fontSize: 15, fontFamily: "Inter_400Regular", color: C.textMuted, marginTop: 8 }}>
+          Sign in to continue your learning journey
+        </Text>
       </View>
 
-      <View style={styles.form}>
-        <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Full Name</Text>
+      <View style={{ gap: 20 }}>
+        <View style={{ gap: 8 }}>
+          <Text style={styles(C).label}>Full Name</Text>
           <TextInput
-            style={styles.input}
+            style={styles(C).input}
             value={fullName}
             onChangeText={setFullName}
             placeholder="Enter your full name"
@@ -74,127 +84,63 @@ export default function LoginScreen() {
           />
         </View>
 
-        <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Password</Text>
-          <View style={styles.pwdWrap}>
+        <View style={{ gap: 8 }}>
+          <Text style={styles(C).label}>Password</Text>
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
             <TextInput
-              style={[styles.input, { flex: 1 }]}
+              style={[styles(C).input, { flex: 1 }]}
               value={password}
               onChangeText={setPassword}
               placeholder="Enter your password"
               placeholderTextColor={C.textMuted}
               secureTextEntry={!showPwd}
             />
-            <Pressable onPress={() => setShowPwd(!showPwd)} style={styles.eyeBtn}>
+            <Pressable onPress={() => setShowPwd(!showPwd)} style={{ position: "absolute", right: 14, height: 52, justifyContent: "center" }}>
               <Feather name={showPwd ? "eye-off" : "eye"} size={18} color={C.textMuted} />
             </Pressable>
           </View>
         </View>
 
+        {error.length > 0 && (
+          <View style={{ flexDirection: "row", gap: 8, backgroundColor: C.urgentLight, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: C.urgent + "40", alignItems: "flex-start" }}>
+            <Feather name="alert-circle" size={15} color={C.urgent} style={{ marginTop: 1 }} />
+            <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: C.urgent, flex: 1 }}>{error}</Text>
+          </View>
+        )}
+
         <Pressable
-          style={({ pressed }) => [styles.loginBtn, pressed && { opacity: 0.85 }, loading && { opacity: 0.7 }]}
+          style={({ pressed }) => [{
+            backgroundColor: C.tint,
+            borderRadius: 16,
+            height: 56,
+            alignItems: "center",
+            justifyContent: "center",
+            marginTop: 8,
+            opacity: (pressed || loading) ? 0.8 : 1,
+          }]}
           onPress={handleLogin}
           disabled={loading}
         >
-          {loading ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.loginBtnText}>Sign In</Text>
-          )}
+          {loading
+            ? <ActivityIndicator color="#fff" />
+            : <Text style={{ fontSize: 16, fontFamily: "Inter_600SemiBold", color: "#fff" }}>Sign In</Text>
+          }
         </Pressable>
       </View>
 
-      <Pressable style={styles.signupLink} onPress={() => router.replace("/(auth)/signup")}>
-        <Text style={styles.signupText}>Don't have an account? <Text style={{ color: C.tint, fontFamily: "Inter_600SemiBold" }}>Sign up</Text></Text>
-      </Pressable>
+      <View style={{ marginTop: "auto", paddingTop: 32, alignItems: "center" }}>
+        <Pressable onPress={() => router.replace("/(auth)/signup")}>
+          <Text style={{ fontSize: 14, fontFamily: "Inter_400Regular", color: C.textMuted }}>
+            Don't have an account?{" "}
+            <Text style={{ color: C.tint, fontFamily: "Inter_600SemiBold" }}>Sign up</Text>
+          </Text>
+        </Pressable>
+      </View>
     </KeyboardAwareScrollViewCompat>
   );
 }
 
-const C = Colors.light;
-
-const styles = StyleSheet.create({
-  content: {
-    paddingHorizontal: 24,
-    flexGrow: 1,
-  },
-  back: {
-    width: 44,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: -8,
-  },
-  header: {
-    marginTop: 24,
-    marginBottom: 40,
-  },
-  title: {
-    fontSize: 30,
-    fontFamily: "Inter_700Bold",
-    color: C.textDark,
-    letterSpacing: -0.5,
-  },
-  subtitle: {
-    fontSize: 15,
-    fontFamily: "Inter_400Regular",
-    color: C.textMuted,
-    marginTop: 8,
-  },
-  form: {
-    gap: 20,
-  },
-  fieldGroup: {
-    gap: 8,
-  },
-  label: {
-    fontSize: 13,
-    fontFamily: "Inter_600SemiBold",
-    color: C.textMid,
-    letterSpacing: 0.3,
-  },
-  input: {
-    height: 52,
-    backgroundColor: C.surface,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: C.border,
-    paddingHorizontal: 16,
-    fontSize: 16,
-    fontFamily: "Inter_400Regular",
-    color: C.textDark,
-  },
-  pwdWrap: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  eyeBtn: {
-    position: "absolute",
-    right: 14,
-    height: 52,
-    justifyContent: "center",
-  },
-  loginBtn: {
-    backgroundColor: C.tint,
-    borderRadius: 16,
-    height: 56,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 8,
-  },
-  loginBtnText: {
-    fontSize: 16,
-    fontFamily: "Inter_600SemiBold",
-    color: "#fff",
-  },
-  signupLink: {
-    marginTop: "auto",
-    paddingTop: 32,
-    alignItems: "center",
-  },
-  signupText: {
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-    color: C.textMuted,
-  },
+const styles = (C: any) => StyleSheet.create({
+  label: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: C.textSecondary, letterSpacing: 0.3 },
+  input: { height: 52, backgroundColor: C.surface, borderRadius: 14, borderWidth: 1.5, borderColor: C.border, paddingHorizontal: 16, fontSize: 16, fontFamily: "Inter_400Regular", color: C.text },
 });

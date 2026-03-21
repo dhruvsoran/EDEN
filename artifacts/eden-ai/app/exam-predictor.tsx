@@ -80,8 +80,8 @@ function QuestionCard({ q, idx, section, solutions, C }: any) {
               <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: C.textMuted }}>{q.marks}m</Text>
             </View>
             {q.likelihood === "very_likely" && (
-              <View style={{ backgroundColor: "#FEF2F2", paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, borderWidth: 1, borderColor: "#FCA5A5" }}>
-                <Text style={{ fontSize: 9, fontFamily: "Inter_700Bold", color: "#DC2626" }}>⭐ HIGH</Text>
+              <View style={{ backgroundColor: C.successLight, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, borderWidth: 1, borderColor: C.tint + "40" }}>
+                <Text style={{ fontSize: 9, fontFamily: "Inter_700Bold", color: C.tint }}>⭐ HIGH</Text>
               </View>
             )}
           </View>
@@ -241,7 +241,7 @@ export default function ExamPredictorScreen() {
     <View style={{ flex: 1, backgroundColor: C.background }}>
       {/* Header */}
       <LinearGradient
-        colors={["#7C2D12", "#DC2626", "#EF4444"]}
+        colors={["#064E3B", "#065F46", "#059669"]}
         start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
         style={{ paddingTop: topPad + 6, paddingHorizontal: 20, paddingBottom: 18, flexDirection: "row", alignItems: "center", gap: 14 }}
       >
@@ -271,8 +271,8 @@ export default function ExamPredictorScreen() {
           {/* Setup card */}
           <View style={{ backgroundColor: C.surface, borderRadius: 20, borderWidth: 1.5, borderColor: C.border, padding: 20, gap: 20 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-              <View style={{ width: 48, height: 48, borderRadius: 14, backgroundColor: "#FEF2F2", alignItems: "center", justifyContent: "center" }}>
-                <Feather name="target" size={24} color="#DC2626" />
+              <View style={{ width: 48, height: 48, borderRadius: 14, backgroundColor: C.successLight, alignItems: "center", justifyContent: "center" }}>
+                <Feather name="target" size={24} color={C.tint} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 17, fontFamily: "Inter_700Bold", color: C.text }}>Generate Full Exam Paper</Text>
@@ -281,9 +281,9 @@ export default function ExamPredictorScreen() {
             </View>
 
             {isBoardClass && (
-              <View style={{ backgroundColor: "#FEF2F2", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: "#FCA5A5", flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+              <View style={{ backgroundColor: C.successLight, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: C.tint + "40", flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
                 <Text style={{ fontSize: 18 }}>🎯</Text>
-                <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: "#991B1B", flex: 1, lineHeight: 18 }}>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: C.forest, flex: 1, lineHeight: 18 }}>
                   Class {selectedClass} Board exam mode! AI analyses real CBSE board papers with {selectedYears}-year PYQ pattern and NEP 2020 competency-based questions.
                 </Text>
               </View>
@@ -294,7 +294,7 @@ export default function ExamPredictorScreen() {
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 {CLASSES.map(c => (
                   <SpringButton key={c} scaleDown={0.9}
-                    style={[styles.chip, { backgroundColor: selectedClass === c ? "#DC2626" : C.backgroundSecondary, borderColor: selectedClass === c ? "#DC2626" : C.border }]}
+                    style={[styles.chip, { backgroundColor: selectedClass === c ? C.tint : C.backgroundSecondary, borderColor: selectedClass === c ? C.tint : C.border }]}
                     onPress={() => {
                       setSelectedClass(c);
                       if (parseInt(c) >= 11 && !["Physics", "Chemistry", "Biology", "Maths", "Economics", "Accountancy", "English"].includes(selectedSubject)) {
@@ -319,7 +319,7 @@ export default function ExamPredictorScreen() {
                     return true;
                   }).map(s => (
                     <SpringButton key={s} scaleDown={0.9}
-                      style={[styles.chip, { backgroundColor: selectedSubject === s ? "#DC2626" : C.backgroundSecondary, borderColor: selectedSubject === s ? "#DC2626" : C.border }]}
+                      style={[styles.chip, { backgroundColor: selectedSubject === s ? C.tint : C.backgroundSecondary, borderColor: selectedSubject === s ? C.tint : C.border }]}
                       onPress={() => setSelectedSubject(s)}>
                       <Text style={[styles.chipText, { color: selectedSubject === s ? "#fff" : C.textSecondary }]}>{s}</Text>
                     </SpringButton>
@@ -333,7 +333,7 @@ export default function ExamPredictorScreen() {
               <View style={{ flexDirection: "row", gap: 8 }}>
                 {YEARS_OPTIONS.map(opt => (
                   <SpringButton key={opt.value} scaleDown={0.9}
-                    style={[styles.chip, { flex: 1, alignItems: "center", backgroundColor: selectedYears === opt.value ? "#DC2626" : C.backgroundSecondary, borderColor: selectedYears === opt.value ? "#DC2626" : C.border }]}
+                    style={[styles.chip, { flex: 1, alignItems: "center", backgroundColor: selectedYears === opt.value ? C.tint : C.backgroundSecondary, borderColor: selectedYears === opt.value ? C.tint : C.border }]}
                     onPress={() => setSelectedYears(opt.value)}>
                     <Text style={[styles.chipText, { color: selectedYears === opt.value ? "#fff" : C.textSecondary }]}>{opt.label}</Text>
                   </SpringButton>
@@ -355,7 +355,7 @@ export default function ExamPredictorScreen() {
             )}
 
             <SpringButton
-              style={{ backgroundColor: "#DC2626", borderRadius: 14, height: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 }}
+              style={{ backgroundColor: C.tint, borderRadius: 14, height: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 }}
               onPress={runPredictor}
               scaleDown={0.97}
             >
@@ -373,8 +373,8 @@ export default function ExamPredictorScreen() {
             <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 14 }}>
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                  <View style={{ backgroundColor: "#FEF2F2", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
-                    <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#DC2626" }}>
+                  <View style={{ backgroundColor: C.successLight, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
+                    <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: C.tint }}>
                       Class {result.examPaper?.class} · {result.examPaper?.board}
                     </Text>
                   </View>
@@ -392,7 +392,7 @@ export default function ExamPredictorScreen() {
             {/* Action buttons */}
             <View style={{ flexDirection: "row", gap: 10, marginBottom: 14 }}>
               <SpringButton
-                style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#DC2626", borderRadius: 12, paddingVertical: 11 }}
+                style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: C.tint, borderRadius: 12, paddingVertical: 11 }}
                 onPress={handleDownloadPaper}
                 disabled={downloadingPaper}
                 scaleDown={0.95}
@@ -481,12 +481,12 @@ export default function ExamPredictorScreen() {
                       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
                         <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: C.text, flex: 1 }}>{t.topic}</Text>
                         <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-                          {t.trend === "increasing" && <Feather name="trending-up" size={13} color="#DC2626" />}
+                          {t.trend === "increasing" && <Feather name="trending-up" size={13} color={C.tint} />}
                           <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: C.tint }}>{t.timesAsked}×</Text>
                         </View>
                       </View>
                       <View style={{ height: 5, backgroundColor: C.gray100, borderRadius: 3, overflow: "hidden" }}>
-                        <View style={{ height: "100%", backgroundColor: "#DC2626", borderRadius: 3, width: `${Math.min(100, t.timesAsked * 7)}%` as any }} />
+                        <View style={{ height: "100%", backgroundColor: C.tint, borderRadius: 3, width: `${Math.min(100, t.timesAsked * 7)}%` as any }} />
                       </View>
                       <Text style={{ fontSize: 11, color: C.textMuted }}>Avg {t.avgMarks} marks · {t.trend}</Text>
                     </View>
@@ -498,12 +498,12 @@ export default function ExamPredictorScreen() {
                   {result.pyqAnalysis.chapterWeightage?.map((ch, i) => (
                     <View key={i} style={{ paddingVertical: 10, borderBottomWidth: i < (result.pyqAnalysis.chapterWeightage.length - 1) ? 1 : 0, borderBottomColor: C.borderLight, gap: 6 }}>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                        {ch.mustStudy && <Feather name="star" size={13} color="#DC2626" />}
+                        {ch.mustStudy && <Feather name="star" size={13} color={C.tint} />}
                         <Text style={{ flex: 1, fontSize: 14, fontFamily: "Inter_500Medium", color: C.text }}>{ch.chapter}</Text>
-                        <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: ch.mustStudy ? "#DC2626" : C.textMuted }}>{ch.weightagePercent}%</Text>
+                        <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: ch.mustStudy ? C.tint : C.textMuted }}>{ch.weightagePercent}%</Text>
                       </View>
                       <View style={{ height: 6, backgroundColor: C.gray100, borderRadius: 3, overflow: "hidden" }}>
-                        <View style={{ height: "100%", backgroundColor: ch.mustStudy ? "#DC2626" : C.textMuted, borderRadius: 3, opacity: 0.7, width: `${ch.weightagePercent}%` as any }} />
+                        <View style={{ height: "100%", backgroundColor: ch.mustStudy ? C.tint : C.textMuted, borderRadius: 3, opacity: 0.7, width: `${ch.weightagePercent}%` as any }} />
                       </View>
                     </View>
                   ))}
@@ -521,7 +521,7 @@ export default function ExamPredictorScreen() {
                   </View>
                   {result.pyqAnalysis.examStrategy.mustDoTopics?.map((t, i) => (
                     <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 9, borderBottomWidth: i < result.pyqAnalysis.examStrategy.mustDoTopics.length - 1 ? 1 : 0, borderBottomColor: C.borderLight }}>
-                      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#DC2626" }} />
+                      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.tint }} />
                       <Text style={{ fontSize: 14, fontFamily: "Inter_500Medium", color: C.text, flex: 1 }}>{t}</Text>
                     </View>
                   ))}
