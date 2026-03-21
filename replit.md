@@ -84,15 +84,30 @@ Admin access is **inside the Eden AI mobile app**, not a separate panel.
 
 **API:** Admin screen calls `/api/admin/` with `x-admin-phone: 7818093944` header (middleware in `admin.ts`).
 
-## WhatsApp OTP Verification
+## WhatsApp OTP Verification (Twilio Verify)
 
 Signup is a 2-step flow:
-1. Fill form → tap "Send OTP to WhatsApp" → calls `POST /api/eden/send-otp` with parent's number
+1. Fill form → tap "Send OTP to WhatsApp" → calls `POST /api/eden/send-otp`
 2. Enter 6-digit OTP → calls `POST /api/eden/verify-otp` → on success, creates account
 
-**Twilio config:** `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` secrets required.
-Dev fallback: if Twilio not configured, OTP is logged to API server console and returned in response body.
-OTPs stored in-memory Map with 10-minute expiry. Phone numbers auto-normalized to E.164 (`+91` prefix).
+**OTP backend:** Uses **Twilio Verify** service (not manual Map storage).
+- `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SID` secrets required.
+- Dev fallback: if Twilio not configured, OTP is auto-approved (logged to console only).
+- Phone numbers auto-normalized to E.164 (`+91` prefix) via `cleanPhone()`.
+
+## Weekly Parent WhatsApp Reports
+
+Every **Sunday at 8:00 AM IST**, a cron job sends a WhatsApp message to each student's parent with:
+- Weekly activity: doubts asked, notes created, plan days followed, exam papers practiced
+- Eden Score + change, streak days
+- Any subjects needing attention
+
+**Setup:** `TWILIO_PHONE_NUMBER` must be a WhatsApp-enabled Twilio number (`whatsapp:+...`).
+Scheduler is registered in `api-server/src/lib/weeklyReport.ts` and started from `index.ts`.
+
+## Exam Predictor — In-App Only
+
+PDF download removed by design (to prevent paper piracy). Students can only view papers and solutions inside the app. Tap any question to reveal the step-by-step solution inline.
 
 ## API Server
 

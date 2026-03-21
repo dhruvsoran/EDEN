@@ -19,9 +19,6 @@ function getTwilioClient() {
   return twilio(sid, token);
 }
 
-// In-memory OTP store: phone → { otp, expiry }
-const otpStore = new Map<string, { otp: string; expiry: number }>();
-
 function cleanPhone(phone: string): string {
   const digits = phone.replace(/\D/g, "");
   if (digits.startsWith("0")) return "+91" + digits.slice(1);
@@ -46,59 +43,59 @@ async function logAiActivity(studentId: number, type: string, subject?: string, 
 
 const router: IRouter = Router();
 
-// Send WhatsApp OTP
+// Send OTP via Twilio Verify
 router.post("/send-otp", async (req, res) => {
   try {
     const { phone } = req.body;
     if (!phone) return res.status(400).json({ error: "Phone number required" });
 
     const cleaned = cleanPhone(phone.toString().trim());
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    otpStore.set(cleaned, { otp, expiry: Date.now() + 10 * 60 * 1000 });
-
     const client = getTwilioClient();
-    if (!client || !process.env.TWILIO_PHONE_NUMBER) {
-      // Dev fallback: log OTP (no Twilio configured)
-      console.log(`[OTP] ${cleaned}: ${otp}`);
-      return res.json({ success: true, dev: true, otp });
+    const verifySid = process.env.TWILIO_VERIFY_SID;
+
+    if (!client || !verifySid) {
+      console.log(`[OTP-dev] Twilio Verify not configured. Phone: ${cleaned}`);
+      return res.json({ success: true, dev: true });
     }
 
-    const fromNumber = process.env.TWILIO_PHONE_NUMBER.startsWith("whatsapp:") 
-      ? process.env.TWILIO_PHONE_NUMBER 
-      : `whatsapp:${process.env.TWILIO_PHONE_NUMBER}`;
-
-    await client.messages.create({
-      body: `🎓 *Eden AI Verification*\n\nYour OTP is: *${otp}*\n\nThis code expires in 10 minutes.\n\nDo not share this code with anyone.`,
-      from: fromNumber,
-      to: `whatsapp:${cleaned}`,
-    });
+    await client.verify.v2.services(verifySid)
+      .verifications.create({ to: cleaned, channel: "sms" });
 
     return res.json({ success: true });
   } catch (err: any) {
     console.error("OTP send error:", err);
-    return res.status(500).json({ error: "Failed to send OTP. Please check the WhatsApp number and try again." });
+    return res.status(500).json({ error: "Failed to send OTP. Please check the number and try again." });
   }
 });
 
-// Verify WhatsApp OTP
-router.post("/verify-otp", (req, res) => {
-  const { phone, otp } = req.body;
-  if (!phone || !otp) return res.status(400).json({ error: "Phone and OTP required" });
+// Verify OTP via Twilio Verify
+router.post("/verify-otp", async (req, res) => {
+  try {
+    const { phone, otp } = req.body;
+    if (!phone || !otp) return res.status(400).json({ error: "Phone and OTP required" });
 
-  const cleaned = cleanPhone(phone.toString().trim());
-  const stored = otpStore.get(cleaned);
+    const cleaned = cleanPhone(phone.toString().trim());
+    const client = getTwilioClient();
+    const verifySid = process.env.TWILIO_VERIFY_SID;
 
-  if (!stored) return res.status(400).json({ error: "OTP expired or not sent. Please request a new OTP." });
-  if (Date.now() > stored.expiry) {
-    otpStore.delete(cleaned);
-    return res.status(400).json({ error: "OTP has expired. Please request a new one." });
+    if (!client || !verifySid) {
+      console.log(`[OTP-dev] Dev mode — auto-approving OTP for ${cleaned}`);
+      return res.json({ success: true, verified: true });
+    }
+
+    const check = await client.verify.v2
+      .services(verifySid)
+      .verificationChecks.create({ to: cleaned, code: otp.toString().trim() });
+
+    if (check.status === "approved") {
+      return res.json({ success: true, verified: true });
+    } else {
+      return res.status(400).json({ error: "Incorrect OTP. Please try again." });
+    }
+  } catch (err: any) {
+    console.error("OTP verify error:", err);
+    return res.status(400).json({ error: "OTP verification failed. Please try again." });
   }
-  if (stored.otp !== otp.toString().trim()) {
-    return res.status(400).json({ error: "Incorrect OTP. Please check and try again." });
-  }
-
-  otpStore.delete(cleaned);
-  return res.json({ success: true, verified: true });
 });
 
 // Create student

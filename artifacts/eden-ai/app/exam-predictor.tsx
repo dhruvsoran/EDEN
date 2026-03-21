@@ -17,7 +17,7 @@ import { useStudent } from "@/context/StudentContext";
 import { getApiUrl } from "@/lib/query-client";
 import { SpringButton } from "@/components/SpringButton";
 import { EmojiLoader } from "@/components/EmojiLoader";
-import { downloadExamPdf, ExamPaper } from "@/lib/generatePdf";
+import type { ExamPaper } from "@/lib/generatePdf";
 
 const SUBJECTS = ["Maths", "Science", "English", "Hindi", "Social Science", "Physics", "Chemistry", "Biology", "History", "Geography", "Political Science", "Accountancy", "Economics", "Business Studies"];
 const CLASSES = ["6", "7", "8", "9", "10", "11", "12"];
@@ -141,8 +141,6 @@ export default function ExamPredictorScreen() {
   const [selectedYears, setSelectedYears] = useState(8);
   const [loading, setLoading] = useState(false);
   const [loadingSolutions, setLoadingSolutions] = useState(false);
-  const [downloadingPaper, setDownloadingPaper] = useState(false);
-  const [downloadingSol, setDownloadingSol] = useState(false);
   const [result, setResult] = useState<PredictorResult | null>(null);
   const [solutions, setSolutions] = useState<Solution[] | null>(null);
   const [error, setError] = useState("");
@@ -200,38 +198,6 @@ export default function ExamPredictorScreen() {
       setError("Network error generating solutions.");
     }
     setLoadingSolutions(false);
-  }
-
-  async function handleDownloadPaper() {
-    if (!result?.examPaper) return;
-    setDownloadingPaper(true);
-    try {
-      await downloadExamPdf(result.examPaper, false);
-    } catch (e) { console.error(e); }
-    setDownloadingPaper(false);
-  }
-
-  async function handleDownloadSolutions() {
-    if (!result?.examPaper) return;
-    if (!solutions) {
-      await generateSolutions();
-      return;
-    }
-    setDownloadingSol(true);
-    const paperWithSol: ExamPaper = {
-      ...result.examPaper,
-      sections: result.examPaper?.sections?.map(sec => ({
-        ...sec,
-        questions: sec.questions.map(q => {
-          const sol = solutions?.find(s => s.qNo === q.qNo);
-          return { ...q, solution: sol?.solution };
-        }),
-      })) ?? [],
-    };
-    try {
-      await downloadExamPdf(paperWithSol, true);
-    } catch (e) { console.error(e); }
-    setDownloadingSol(false);
   }
 
   // ✅ FIXED: added ?. after examPaper
@@ -343,7 +309,7 @@ export default function ExamPredictorScreen() {
 
             <View style={{ backgroundColor: C.blueLight, borderRadius: 10, padding: 12, borderWidth: 1, borderColor: C.blue + "30" }}>
               <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.blue, lineHeight: 17 }}>
-                ℹ️ AI generates a complete board-pattern paper with MCQs, Short Answer, Long Answer, and Case-Study questions. Download as PDF or get full solutions.
+                ℹ️ AI generates a complete board-pattern paper with MCQs, Short Answer, Long Answer, and Case-Study questions. Tap any question to reveal the step-by-step solution right inside the app.
               </Text>
             </View>
 
@@ -389,27 +355,20 @@ export default function ExamPredictorScreen() {
               </SpringButton>
             </View>
 
-            {/* Action buttons */}
-            <View style={{ flexDirection: "row", gap: 10, marginBottom: 14 }}>
+            {/* Action button — load solutions inline */}
+            <View style={{ marginBottom: 14 }}>
               <SpringButton
-                style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: C.tint, borderRadius: 12, paddingVertical: 11 }}
-                onPress={handleDownloadPaper}
-                disabled={downloadingPaper}
-                scaleDown={0.95}
+                style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: solutions ? C.successLight : C.tint, borderRadius: 12, paddingVertical: 13, borderWidth: solutions ? 1.5 : 0, borderColor: C.tint }}
+                onPress={solutions ? undefined : generateSolutions}
+                disabled={loadingSolutions || !!solutions}
+                scaleDown={0.97}
               >
-                {downloadingPaper ? <ActivityIndicator size="small" color="#fff" /> : <Feather name="download" size={15} color="#fff" />}
-                <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: "#fff" }}>Download Paper</Text>
-              </SpringButton>
-
-              <SpringButton
-                style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: solutions ? "#059669" : C.backgroundSecondary, borderRadius: 12, paddingVertical: 11, borderWidth: 1.5, borderColor: solutions ? "#059669" : C.border }}
-                onPress={solutions ? handleDownloadSolutions : generateSolutions}
-                disabled={loadingSolutions || downloadingSol}
-                scaleDown={0.95}
-              >
-                {(loadingSolutions || downloadingSol) ? <ActivityIndicator size="small" color={solutions ? "#fff" : C.tint} /> : <Feather name={solutions ? "download" : "book-open"} size={15} color={solutions ? "#fff" : C.tint} />}
-                <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: solutions ? "#fff" : C.tint }}>
-                  {solutions ? "Download Solutions" : "Get Solutions"}
+                {loadingSolutions
+                  ? <ActivityIndicator size="small" color={solutions ? C.tint : "#fff"} />
+                  : <Feather name={solutions ? "check-circle" : "book-open"} size={16} color={solutions ? C.tint : "#fff"} />
+                }
+                <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: solutions ? C.tint : "#fff" }}>
+                  {loadingSolutions ? "Generating Solutions..." : solutions ? "Solutions Loaded — Tap any question" : "Get Step-by-Step Solutions"}
                 </Text>
               </SpringButton>
             </View>
