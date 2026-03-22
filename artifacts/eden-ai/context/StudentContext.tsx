@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { AppState } from "react-native";
 import { getApiUrl } from "@/lib/query-client";
 
 export type Student = {
@@ -34,13 +35,63 @@ export function StudentProvider({ children }: { children: React.ReactNode }) {
     loadStudent();
   }, []);
 
+  // ✅ Auto-refresh plan when app comes to foreground
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        refreshStudentSilent();
+      }
+    });
+    return () => subscription.remove();
+  }, [student]);
+
+  // ✅ Also refresh every 2 minutes while app is open
+  useEffect(() => {
+    if (!student) return;
+    const interval = setInterval(() => {
+      refreshStudentSilent();
+    }, 2 * 60 * 1000);
+    return () => clearInterval(interval);
+  }, [student?.id]);
+
   async function loadStudent() {
     try {
       const stored = await AsyncStorage.getItem("@eden_student");
       if (stored) {
         const parsed = JSON.parse(stored);
-        // Ensure plan defaults exist for cached data
         setStudent({ plan: "free", planActivatedAt: null, ...parsed });
+        // ✅ Also fetch fresh data from server immediately on load
+        fetchFreshStudent(parsed.id);
+      }
+    } catch {}
+    setIsLoading(false);
+  }
+
+  // Silent refresh — updates plan without showing loading state
+  async function refreshStudentSilent() {
+    if (!student) return;
+    try {
+      const res = await fetch(`${getApiUrl()}api/eden/students/${student.id}`);
+      if (res.ok) {
+        const s = await res.json();
+        const updated: Student = { plan: "free", planActivatedAt: null, ...s };
+        // Only update if plan actually changed to avoid unnecessary re-renders
+        if (updated.plan !== student.plan || updated.edenScore !== student.edenScore) {
+          setStudent(updated);
+          await AsyncStorage.setItem("@eden_student", JSON.stringify(updated));
+        }
+      }
+    } catch {}
+  }
+
+  async function fetchFreshStudent(id: number) {
+    try {
+      const res = await fetch(`${getApiUrl()}api/eden/students/${id}`);
+      if (res.ok) {
+        const s = await res.json();
+        const updated: Student = { plan: "free", planActivatedAt: null, ...s };
+        setStudent(updated);
+        await AsyncStorage.setItem("@eden_student", JSON.stringify(updated));
       }
     } catch {}
     setIsLoading(false);
@@ -63,7 +114,14 @@ export function StudentProvider({ children }: { children: React.ReactNode }) {
     await AsyncStorage.setItem("@eden_student", JSON.stringify(student));
   }
 
-  async function signup(data: { fullName: string; class: string; board: string; schoolName: string; parentWhatsapp: string; password: string }) {
+  async function signup(data: {
+    fullName: string;
+    class: string;
+    board: string;
+    schoolName: string;
+    parentWhatsapp: string;
+    password: string;
+  }) {
     const base = getApiUrl();
     const res = await fetch(`${base}api/eden/students`, {
       method: "POST",

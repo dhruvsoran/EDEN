@@ -1,0 +1,250 @@
+```
+EDEN AI — PRODUCT PIVOT (FINAL PROMPT)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. SCOPE CHANGE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+- Support only Class 10, 11, 12
+- Remove Classes 6–9 everywhere
+- Subjects:
+  Class 10: Maths, Science, English, Social Science, Hindi
+  Class 11: Physics, Chemistry, Maths, Biology, English
+  Class 12: Physics, Chemistry, Maths, Biology, English, Business Studies
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+2. REMOVE EXAM PREDICTOR FEATURE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+- Remove exam predictor tab and all AI paper generation code
+- Replace with "Papers" tab (icon: file-text)
+- No AI generation per user ever
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+3. ADMIN: PAPER UPLOAD VIA PDF
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Admin uploads papers as PDF files. System converts to in-app format.
+Students never see PDF — they get full in-app exam environment.
+
+New DB table: exam_papers
+- id, class, subject, board (default CBSE)
+- title, description, totalMarks, duration (minutes)
+- difficulty (easy/moderate/hard)
+- sections (jsonb) — extracted questions
+- solutions (jsonb) — extracted solutions
+- isLocked (boolean) — admin controls
+- questionPaperPdfUrl, solutionPdfUrl (original files stored)
+- uploadedAt, uploadedBy
+
+Admin upload flow:
+1. Admin fills form: class, subject, title, marks, duration, difficulty, lock toggle
+2. Admin uploads TWO PDFs: question paper + solutions
+3. Server extracts both PDFs using OpenAI:
+   - For questions: extract into sections/questions JSON structure
+   - For solutions: extract into solutions JSON structure
+4. Show admin preview of extracted content
+5. Admin confirms or edits before saving
+6. Save to exam_papers table
+
+Admin panel — Papers tab:
+- Upload form with all fields + two PDF uploads
+- After upload: preview extracted questions with "Confirm" or "Edit" option
+- Table of all papers: title, class, subject, attempts, locked status
+- Lock/Unlock toggle per paper (instant)
+- Edit and Delete per paper
+
+Admin paper API (all protected with x-admin-phone header):
+- POST /api/admin/papers — upload + process PDFs + save
+- GET /api/admin/papers — list all papers
+- PUT /api/admin/papers/:id — edit paper
+- DELETE /api/admin/papers/:id — delete paper
+- PATCH /api/admin/papers/:id/toggle-lock — lock/unlock
+
+Student paper API:
+- GET /api/eden/papers?class=10&subject=Maths — list papers (no solutions)
+- GET /api/eden/papers/:id — paper + questions (no solutions)
+- GET /api/eden/papers/:id/solutions — returns solutions ONLY if student has submitted attempt
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+4. IN-APP EXAM ENVIRONMENT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+New DB table: exam_attempts
+- id, studentId, paperId
+- answers (jsonb), score, totalMarks
+- timeTakenSeconds, status (in_progress/submitted/timed_out)
+- startedAt, submittedAt
+
+Student flow when tapping a paper:
+
+Screen 1 — Instructions:
+- Paper details (title, marks, duration, questions count)
+- CBSE standard instructions list
+- Checkbox "I have read all instructions"
+- "Start Exam" button (disabled until checked)
+
+Screen 2 — Exam:
+- Full screen (hide tab bar)
+- Countdown timer in header (orange <10min, red <5min)
+- Progress: "12/40 answered"
+- Questions by section, MCQ tap to select, text input for others
+- Question number palette (grey/green/yellow)
+- "Submit Exam" button with confirmation
+- Auto-submit at timer = 0
+- Timer persists on background using AppState + start timestamp
+
+Screen 3 — Results (after submit):
+- Score: "You scored 58/80"
+- Performance badge: ≥75% Excellent, ≥50% Good, ≥35% Passing, <35% Needs Work
+- Section-wise breakdown table
+- Buttons: "View Solutions" and "Retake Paper"
+- Save to exam_attempts
+
+Screen 4 — Solutions:
+- Every question: student answer (red/green) + correct answer + explanation
+- Filter: All / Correct / Wrong / Unattempted
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5. GUEST DIAGNOSTIC TEST
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+New DB tables:
+guest_sessions: id, guestId (uuid), class, subject, score,
+  answers (jsonb), timeSpentSeconds, converted (boolean),
+  studentId (nullable), createdAt
+
+diagnostic_questions: id, class, subject, question,
+  options (jsonb), correctAnswer, explanation, topic, difficulty
+
+Seed 10 MCQ questions per class+subject using AI based on PYQ frequency.
+Seed immediately for: Class 10 Maths, Science and Class 12 Physics, Maths.
+
+API:
+- GET /api/guest/diagnostic-questions?class=10&subject=Maths
+- POST /api/guest/submit-diagnostic
+  Body: { guestId, class, subject, answers, timeSpentSeconds }
+  Saves to guest_sessions
+
+On first app open — splash with:
+"Try Free Test — No Sign Up" and "Login / Sign Up"
+
+Guest test: 10 MCQ, one per screen, 10 min timer, progress dots
+
+Results:
+- Score X/10 with ring animation
+- 3 free insights shown
+- Rest blurred: "🔒 More insights + study plan"
+- CTA: "Create Free Account" and "Continue as Guest"
+- Per-question review always free
+
+Conversion tracking:
+- Store guestId in AsyncStorage "@eden_guest_id"
+- Send guestId on signup → server sets converted=true + links studentId
+
+Admin panel — Guest Sessions tab:
+- Total guests, conversion rate
+- Table: guestId, class, subject, score, date, converted badge
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+6. STRATEGY TAB WITH ADMIN MASTER PROMPT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Rename "Planner" tab → "Strategy" (icon: compass)
+
+New DB table: chatbot_config
+- id, configKey (unique), configValue, updatedAt
+
+Insert default row:
+key: "strategy_master_prompt"
+value: "You are Eden, a warm study strategist for Indian
+Class 10/11/12 students. Ask one question at a time.
+Be encouraging and specific. Use Indian exam context.
+After collecting info, generate a clear day-wise study plan
+prioritising weak subjects and high-weightage topics."
+
+Admin API:
+- GET /api/admin/chatbot-config — returns master prompt
+- PUT /api/admin/chatbot-config — updates master prompt
+  Both protected with x-admin-phone header
+
+Admin panel — Chatbot Config tab:
+- Large textarea with current master prompt
+- Character count
+- "Save Changes" and "Reset to Default" buttons
+- Last updated timestamp
+
+Student Strategy tab — chat UI:
+Bot asks one question at a time with chip options:
+1. Which exam? [CBSE Board][School][JEE][NEET][Other]
+2. When is exam? → date picker
+3. Hours/day? [1hr][2hrs][3hrs][4+hrs]
+4. Weakest subjects? → multi-select chips
+5. Worried topics? → free text
+6. Study time preference? [Morning][Afternoon][Evening][Night]
+
+Then generates plan as structured card in chat.
+Student can type modifications and bot regenerates.
+
+API: POST /api/eden/strategy-chat
+1. Fetch master prompt from chatbot_config table
+2. Use as system prompt
+3. Stream OpenAI response
+Conversation stored in component state only.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+7. POST-EXAM ANALYTICS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+FREE (always shown):
+- Score, percentage, performance badge
+- Section-wise breakdown
+- Correct/Wrong/Unattempted counts
+- Per-question review with explanations
+
+PRO LOCKED (blurred with upgrade CTA):
+- Topic-wise performance breakdown
+- Weak topic study recommendations
+- Comparison with previous attempts
+- Predicted board exam score
+- Performance trend across all papers
+
+Locked cards show blurred with:
+"🔒 Unlock detailed insights — Upgrade to Eden Pro ₹10/month"
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+8. PRICING UPDATE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Change Pro price to ₹10/month everywhere in UI.
+
+FREE:
+- Guest diagnostic test (1 per subject per device)
+- Unlocked papers (admin decides which)
+- Strategy chatbot (14-day plan)
+- Smart Notes (5 max)
+- Doubt chat (10/day)
+- Basic post-exam analytics
+
+PRO ₹10/month:
+- Locked papers access
+- Unlimited notes + doubt chat
+- 30-day study plans
+- Weekly WhatsApp parent report
+- Full post-exam analytics + insights
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+9. ADMIN PANEL — NEW TABS SUMMARY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Papers tab — upload, manage, lock/unlock papers
+Guest Sessions tab — guest stats + conversion tracking
+Exam Attempts tab — all student attempts with filters
+Chatbot Config tab — master prompt editor
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TECHNICAL RULES:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. Keep ALL existing tables and routes — only ADD new ones
+2. Do not break existing login/signup/OTP flow
+3. Solutions API returns 403 if no submitted attempt exists
+4. Master prompt fetched fresh from DB on every chat message
+5. Timer uses AppState + start timestamp for background persistence
+6. PDF processing: use OpenAI vision/document API to extract
+   questions and solutions into structured JSON
+7. If PDF extraction misses questions, show admin a manual
+   JSON editor to fix before saving
+8. guestId stored as "@eden_guest_id" in AsyncStorage
+9. Send guestId in signup body for conversion tracking
+```

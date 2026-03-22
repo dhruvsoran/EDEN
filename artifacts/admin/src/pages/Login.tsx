@@ -1,8 +1,13 @@
 import { useState } from "react";
-import { api, setAdminPhone } from "@/lib/api";
+import { setAdminPhone } from "@/lib/api";
+
+const ADMIN_NAME = "Dhruv Soran";
+const ADMIN_PASS = "199999";
+const ADMIN_PHONE = "7818093944";
 
 export default function Login({ onLogin }: { onLogin: () => void }) {
-  const [phone, setPhone] = useState("");
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -10,13 +15,16 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
     e.preventDefault();
     setError("");
     setLoading(true);
-    try {
-      await api.login(phone.trim());
-      setAdminPhone(phone.trim());
+
+    await new Promise(r => setTimeout(r, 400));
+
+    if (name.trim() === ADMIN_NAME && password === ADMIN_PASS) {
+      setAdminPhone(ADMIN_PHONE);
       onLogin();
-    } catch {
-      setError("Access denied. Invalid admin number.");
+    } else {
+      setError("Invalid credentials. Please check your name and password.");
     }
+
     setLoading(false);
   }
 
@@ -28,19 +36,33 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
             <span className="text-3xl text-primary-foreground font-bold">E</span>
           </div>
           <h1 className="text-2xl font-bold text-foreground">Eden Admin</h1>
-          <p className="text-muted-foreground text-sm mt-1">Sign in with your admin number</p>
+          <p className="text-muted-foreground text-sm mt-1">Sign in with your admin credentials</p>
         </div>
 
         <form onSubmit={handleSubmit} className="bg-card border border-border rounded-2xl p-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-foreground mb-1.5">Admin Phone Number</label>
+            <label className="block text-sm font-medium text-foreground mb-1.5">Name</label>
             <input
-              type="tel"
-              value={phone}
-              onChange={e => setPhone(e.target.value)}
-              placeholder="Enter your number"
+              type="text"
+              value={name}
+              onChange={e => setName(e.target.value)}
+              placeholder="Your full name"
               className="w-full h-11 px-3 rounded-lg border border-border bg-background text-foreground placeholder:text-muted-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               required
+              autoComplete="username"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-1.5">Password</label>
+            <input
+              type="password"
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              placeholder="••••••"
+              className="w-full h-11 px-3 rounded-lg border border-border bg-background text-foreground placeholder:text-muted-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              required
+              autoComplete="current-password"
             />
           </div>
 
@@ -52,10 +74,10 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
 
           <button
             type="submit"
-            disabled={loading || !phone.trim()}
+            disabled={loading || !name.trim() || !password}
             className="w-full h-11 bg-primary text-primary-foreground rounded-lg text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
           >
-            {loading ? "Verifying..." : "Sign In as Admin"}
+            {loading ? "Signing in..." : "Sign In"}
           </button>
         </form>
 

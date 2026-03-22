@@ -5,3 +5,8 @@ export * from "./doubt-sessions";
 export * from "./study-plans";
 export * from "./smart-notes";
 export * from "./ai-logs";
+export * from "./exam-papers";
+export * from "./exam-attempts";
+export * from "./guest-sessions";
+export * from "./diagnostic-questions";
+export * from "./chatbot-config";

@@ -25,7 +25,7 @@ type Message = {
   content: string;
 };
 
-const SUBJECTS = ["Maths", "Science", "English", "Hindi", "Social Science"];
+const SUBJECTS = ["Mathematics", "Physics", "Chemistry", "Biology", "English", "Accountancy", "Economics", "History", "Geography", "Computer Science"];
 let msgCounter = 0;
 function makeId() { return `m-${Date.now()}-${++msgCounter}`; }
 
@@ -77,7 +77,7 @@ export default function ChatScreen() {
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [showTyping, setShowTyping] = useState(false);
-  const [selectedSubject, setSelectedSubject] = useState("Maths");
+  const [selectedSubject, setSelectedSubject] = useState("Mathematics");
 
   const botPad = Platform.OS === "web" ? 34 : insets.bottom;
   const topPad = Platform.OS === "web" ? 67 : insets.top;

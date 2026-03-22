@@ -145,9 +145,9 @@ async function runWeeklyReports() {
 }
 
 export function startWeeklyReportScheduler() {
-  // Every Sunday at 8:00 AM IST (UTC+5:30 → 2:30 AM UTC)
-  cron.schedule("30 2 * * 0", runWeeklyReports, { timezone: "Asia/Kolkata" });
-  console.log("[WeeklyReport] Scheduler registered: every Sunday 8:00 AM IST");
+  // Every Sunday at 9:00 AM IST (UTC+5:30 → 3:30 AM UTC)
+  cron.schedule("30 3 * * 0", runWeeklyReports, { timezone: "Asia/Kolkata" });
+  console.log("[WeeklyReport] Scheduler registered: every Sunday 9:00 AM IST");
 }
 
 // Admin router: manual trigger endpoints

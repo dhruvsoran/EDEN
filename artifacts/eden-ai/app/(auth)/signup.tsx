@@ -18,7 +18,7 @@ import { SpringButton } from "@/components/SpringButton";
 import { useColors } from "@/hooks/useColors";
 import { getApiUrl } from "@/lib/query-client";
 
-const CLASSES = ["6", "7", "8", "9", "10", "11", "12"];
+const CLASSES = ["10", "11", "12"];
 const BOARDS = ["CBSE", "ICSE", "State Board"];
 
 export default function SignupScreen() {
@@ -184,7 +184,7 @@ export default function SignupScreen() {
       <View style={{ marginTop: 20, marginBottom: 32 }}>
         <Text style={{ fontSize: 30, fontFamily: "Inter_700Bold", color: C.text, letterSpacing: -0.5 }}>Create account</Text>
         <Text style={{ fontSize: 15, fontFamily: "Inter_400Regular", color: C.textMuted, marginTop: 6 }}>
-          Set up your Eden profile · Class 6–12
+          Set up your Eden profile · Class 10–12
         </Text>
       </View>
 

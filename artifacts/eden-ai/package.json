@@ -57,6 +57,7 @@
   },
   "dependencies": {
     "expo-print": "^15.0.8",
-    "expo-sharing": "^14.0.8"
+    "expo-sharing": "^14.0.8",
+    "react-native-markdown-display": "^7.0.2"
   }
 }

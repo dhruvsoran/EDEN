@@ -56,17 +56,17 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="planner"
+        name="papers"
         options={{
-          title: "Planner",
-          tabBarIcon: ({ color }) => <Feather name="calendar" size={22} color={color} />,
+          title: "Papers",
+          tabBarIcon: ({ color }) => <Feather name="file-text" size={22} color={color} />,
         }}
       />
       <Tabs.Screen
-        name="notes"
+        name="strategy"
         options={{
-          title: "Notes",
-          tabBarIcon: ({ color }) => <Feather name="book-open" size={22} color={color} />,
+          title: "Strategy",
+          tabBarIcon: ({ color }) => <Feather name="compass" size={22} color={color} />,
         }}
       />
       <Tabs.Screen

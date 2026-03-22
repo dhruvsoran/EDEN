@@ -23,8 +23,10 @@ export default function StudentDetail() {
   const [logFilter, setLogFilter] = useState("all");
   const [deleting, setDeleting] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
+  const [togglingPlan, setTogglingPlan] = useState(false);
+  const [planMsg, setPlanMsg] = useState("");
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, refetch } = useQuery({
     queryKey: ["admin-student", id],
     queryFn: () => api.student(parseInt(id!))
   });
@@ -41,6 +43,28 @@ export default function StudentDetail() {
     setDeleting(false);
   }
 
+  async function togglePlan() {
+    if (!student) return;
+    setTogglingPlan(true);
+    setPlanMsg("");
+    try {
+      const isPro = student.plan === "paid";
+      if (isPro) {
+        await api.downgradePlan(student.id);
+        setPlanMsg("✅ Downgraded to Free");
+      } else {
+        await api.upgradePlan(student.id);
+        setPlanMsg("✅ Upgraded to Pro!");
+      }
+      await refetch();
+      qc.invalidateQueries({ queryKey: ["admin-students"] });
+    } catch (e: any) {
+      setPlanMsg("❌ Failed: " + e.message);
+    }
+    setTogglingPlan(false);
+    setTimeout(() => setPlanMsg(""), 3000);
+  }
+
   if (isLoading) return (
     <div className="p-8 text-center text-muted-foreground">Loading student...</div>
   );
@@ -48,6 +72,7 @@ export default function StudentDetail() {
 
   const { student, logs, notes, doubts } = data;
   const filteredLogs = logFilter === "all" ? logs : logs.filter((l: any) => l.type === logFilter);
+  const isPro = student.plan === "paid";
 
   return (
     <div className="p-6 max-w-5xl">
@@ -63,7 +88,14 @@ export default function StudentDetail() {
             <span className="text-primary font-bold text-2xl">{student.fullName[0]?.toUpperCase()}</span>
           </div>
           <div className="flex-1">
-            <h1 className="text-xl font-bold text-foreground">{student.fullName}</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-bold text-foreground">{student.fullName}</h1>
+              {isPro && (
+                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700 border border-yellow-200">
+                  ⭐ Pro
+                </span>
+              )}
+            </div>
             <div className="flex flex-wrap gap-2 mt-2">
               <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${student.class === "10" || student.class === "12" ? "bg-red-100 text-red-700" : "bg-muted text-muted-foreground"}`}>
                 Class {student.class}{(student.class === "10" || student.class === "12") ? " 🎯" : ""}
@@ -72,19 +104,62 @@ export default function StudentDetail() {
               <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">{student.schoolName}</span>
             </div>
           </div>
-          <button
-            onClick={() => setConfirmDel(true)}
-            className="text-sm px-3 py-1.5 rounded-lg bg-destructive/10 text-destructive hover:bg-destructive/20 font-medium transition-colors"
-          >
-            Delete Account
-          </button>
+
+          {/* Action buttons */}
+          <div className="flex gap-2">
+            {/* ✅ Pro toggle button */}
+            <button
+              onClick={togglePlan}
+              disabled={togglingPlan}
+              className={`text-sm px-4 py-1.5 rounded-lg font-semibold transition-colors disabled:opacity-50 ${
+                isPro
+                  ? "bg-yellow-100 text-yellow-700 hover:bg-yellow-200 border border-yellow-200"
+                  : "bg-green-100 text-green-700 hover:bg-green-200 border border-green-200"
+              }`}
+            >
+              {togglingPlan ? "Updating..." : isPro ? "⭐ Revoke Pro" : "⚡ Activate Pro"}
+            </button>
+            <button
+              onClick={() => setConfirmDel(true)}
+              className="text-sm px-3 py-1.5 rounded-lg bg-destructive/10 text-destructive hover:bg-destructive/20 font-medium transition-colors"
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+
+        {/* Plan status message */}
+        {planMsg && (
+          <div className="mt-3 text-sm font-medium text-center py-2 rounded-lg bg-muted">
+            {planMsg}
+          </div>
+        )}
+
+        {/* Plan status banner */}
+        <div className={`mt-4 rounded-lg p-3 flex items-center gap-3 ${isPro ? "bg-yellow-50 border border-yellow-200" : "bg-muted border border-border"}`}>
+          <span className="text-lg">{isPro ? "⭐" : "🆓"}</span>
+          <div className="flex-1">
+            <p className={`text-sm font-semibold ${isPro ? "text-yellow-700" : "text-muted-foreground"}`}>
+              {isPro ? "Eden Pro — Active" : "Free Plan"}
+            </p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {isPro
+                ? "Unlimited papers, Socratic chat, parent reports, all features"
+                : "5 papers/subject, basic planner, limited notes"}
+            </p>
+          </div>
+          {student.planActivatedAt && (
+            <p className="text-xs text-muted-foreground">
+              Since {new Date(student.planActivatedAt).toLocaleDateString("en-IN")}
+            </p>
+          )}
         </div>
 
         {confirmDel && (
           <div className="mt-4 bg-destructive/10 border border-destructive/30 rounded-lg p-4 flex items-center gap-4">
             <div className="flex-1">
               <p className="text-sm font-semibold text-destructive">Permanently delete {student.fullName}?</p>
-              <p className="text-xs text-muted-foreground mt-1">This will delete all their data including notes, chat history, and exam papers. This cannot be undone.</p>
+              <p className="text-xs text-muted-foreground mt-1">This will delete all their data. This cannot be undone.</p>
             </div>
             <div className="flex gap-2">
               <button onClick={handleDelete} disabled={deleting} className="text-xs px-3 py-1.5 rounded-lg bg-destructive text-white font-medium hover:opacity-80 disabled:opacity-50">
@@ -132,6 +207,7 @@ export default function StudentDetail() {
             ["Board", student.board],
             ["School", student.schoolName],
             ["Parent WhatsApp", student.parentWhatsapp],
+            ["Plan", isPro ? "⭐ Eden Pro" : "🆓 Free"],
             ["Joined", new Date(student.createdAt).toLocaleDateString("en-IN", { dateStyle: "long" })],
           ].map(([k, v]) => (
             <div key={k} className="flex gap-4 items-start text-sm border-b border-border pb-3 last:border-0 last:pb-0">

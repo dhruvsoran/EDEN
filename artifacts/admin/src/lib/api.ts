@@ -31,15 +31,25 @@ async function apiFetch(path: string, options?: RequestInit) {
 }
 
 export const api = {
+  // Generic methods
+  get: (path: string) => apiFetch(path),
+  put: (path: string, body: any) => apiFetch(path, { method: "PUT", body: JSON.stringify(body) }),
+  patch: (path: string, body: any) => apiFetch(path, { method: "PATCH", body: JSON.stringify(body) }),
+  delete: (path: string) => apiFetch(path, { method: "DELETE" }),
+  post: (path: string, body: any) => apiFetch(path, { method: "POST", body: JSON.stringify(body) }),
+
+  // Specific endpoints
+  upgradePlan: (id: number) =>
+    apiFetch(`/admin/students/${id}/plan`, { method: "PATCH", body: JSON.stringify({ plan: "paid" }) }),
+  downgradePlan: (id: number) =>
+    apiFetch(`/admin/students/${id}/plan`, { method: "PATCH", body: JSON.stringify({ plan: "free" }) }),
+
   login: (phone: string) =>
     apiFetch("/admin/login", { method: "POST", body: JSON.stringify({ phone }) }),
 
   stats: () => apiFetch("/admin/stats"),
-
   students: () => apiFetch("/admin/students"),
-
   student: (id: number) => apiFetch(`/admin/students/${id}`),
-
   deleteStudent: (id: number) =>
     apiFetch(`/admin/students/${id}`, { method: "DELETE" }),
 
@@ -50,4 +60,7 @@ export const api = {
     if (params?.limit) q.set("limit", String(params.limit));
     return apiFetch(`/admin/ai-logs?${q}`);
   },
+
+  weeklyReport: () =>
+    apiFetch("/weekly-report/send-all", { method: "POST" }),
 };

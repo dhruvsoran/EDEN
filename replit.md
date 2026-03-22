@@ -39,20 +39,28 @@ artifacts-monorepo/
 
 ## Eden AI App
 
-A cross-platform Expo mobile app for **Class 6–12** Indian students.
+A cross-platform Expo mobile app for **Class 10–12** Indian students (CBSE/ICSE/State Board). Pricing: ₹10/month (Eden Pro).
 
 **Features:**
-- Socratic AI doubt-solving chat (streaming SSE from backend, OpenAI GPT)
-- Smart study planner (AI-generated day-by-day schedule)
+- Socratic AI doubt-solving chat (streaming SSE, OpenAI GPT-4o)
+- **Papers tab**: Admin-uploaded exam papers, AI extraction from PDF, full exam environment (timer, sections, MCQ answer), post-submit solutions view
+- **Strategy tab**: Socratic AI study planner using configurable master prompt from DB; streaming chat UI
 - AI smart notes (generated revision notes with key terms)
 - Progress tracker (Eden Score, flame streak, subject heatmap, weak area alerts)
-- Settings tab: profile editor, dark mode toggle, logout, account info
+- Settings tab: profile editor, dark mode toggle, logout, upgrade to Pro
 - Dark mode: full theme support via `ThemeContext` + `useColors()` hook, persisted in AsyncStorage
-- Exam Predictor: Full 80-mark/3-hour CBSE board-pattern PDF exam papers for Class 10/12 + step-by-step solution PDFs. Board exam alert (🎯 badge) shown for Class 10/12
-- Full personalization: all AI features tailored to student's actual class level (6–12)
-- PDF generation: expo-print + expo-sharing; HTML→PDF; opens print dialog on web, saves+shares on native
+- Freemium: free tier limits (20 doubts/day, 10 notes, locked papers); Pro = ₹10/month via WhatsApp
+- Weekly parent WhatsApp report every Sunday 9AM IST
 
-**6 Tabs:** Home, Ask Eden, Planner, Notes, Progress, Settings
+**6 Tabs:** Home, Chat, Papers, Strategy, Progress, Settings (Notes & Planner removed; Papers + Strategy added)
+
+**Exam flow:** Papers list → Instructions → Exam (timed, sections) → Submit → Results → Solutions (only after submit)
+
+**Exam screens:**
+- `app/exam/[paperId].tsx` — instructions + start
+- `app/exam/attempt/[attemptId].tsx` — exam environment
+- `app/exam/results/[attemptId].tsx` — score + Eden points earned
+- `app/exam/solutions/[attemptId].tsx` — step-by-step solutions (gated on submitted attempt)
 
 **Tech:**
 - Expo SDK 54, expo-router v6 (file-based routing)
@@ -71,18 +79,22 @@ A cross-platform Expo mobile app for **Class 6–12** Indian students.
 
 **API base:** All API calls use `getApiUrl()` from `lib/query-client.ts` which reads `EXPO_PUBLIC_DOMAIN`.
 
-## Admin Access (In-App Only)
+## Admin Panel (Separate Web App at /admin)
 
-Admin access is **inside the Eden AI mobile app**, not a separate panel.
+Admin panel is a separate React+Vite web app at `/admin/`.
 
-**Login:** Name = `Dhruv Soran`, Password = `199999` → bypasses backend and routes to `/admin` screen.
+**Login:** Name = `Dhruv Soran`, Password = `199999` (client-side check; sets `x-admin-phone: 7818093944` header for all subsequent API calls)
 
-**`app/admin.tsx` features:**
-- Dashboard: stats grid (students, AI calls, notes, sessions), this week summary, class distribution bar chart, AI feature usage breakdown
-- Students: searchable list with Eden Score, AI call count, board year badge; delete with confirmation
-- AI Logs: filterable by type (doubt/note/exam/plan); shows student name, subject, topic, prompt preview
+**Pages:**
+- **Dashboard**: stats (students, AI calls, notes), this week summary, AI usage breakdown
+- **Students**: searchable list with Eden Score, plan badge; upgrade/downgrade plan; delete
+- **Papers**: upload exam papers with PDF, AI extraction (questions + solutions), lock/unlock, attempt counts
+- **Exam Attempts**: all student exam sessions across all papers, scores, time taken
+- **Guest Sessions**: diagnostic tests by non-registered users, conversion tracking
+- **AI Logs**: filterable by type (doubt/note/exam/plan)
+- **Chatbot Config**: edit Strategy tab master prompt stored in `chatbot_config` DB table
 
-**API:** Admin screen calls `/api/admin/` with `x-admin-phone: 7818093944` header (middleware in `admin.ts`).
+**API auth:** All admin API calls include `x-admin-phone: 7818093944` header (middleware in `admin.ts`).
 
 ## WhatsApp OTP Verification (Twilio Verify)
 

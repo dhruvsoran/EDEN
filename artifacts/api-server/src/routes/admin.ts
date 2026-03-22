@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { studentsTable, smartNotesTable, doubtSessionsTable, studyPlansTable, aiLogsTable } from "@workspace/db";
+import { studentsTable, smartNotesTable, doubtSessionsTable, studyPlansTable, aiLogsTable, chatbotConfigTable, guestSessionsTable, examAttemptsTable } from "@workspace/db";
 import { eq, desc, count, sql } from "drizzle-orm";
 
 const router: IRouter = Router();
@@ -220,4 +220,129 @@ router.get("/ai-logs", requireAdmin, async (req, res) => {
   }
 });
 
+// ── Chatbot Config ────────────────────────────────────────────────────────────
+router.get("/chatbot-config", requireAdmin, async (_req, res) => {
+  try {
+    const configs = await db.select().from(chatbotConfigTable);
+    return res.json(configs);
+  } catch {
+    return res.status(500).json({ error: "Failed to get config" });
+  }
+});
+
+router.put("/chatbot-config/:key", requireAdmin, async (req, res) => {
+  try {
+    const { key } = req.params;
+    const { value, description } = req.body;
+    if (!value) return res.status(400).json({ error: "value required" });
+
+    const existing = await db.select().from(chatbotConfigTable).where(eq(chatbotConfigTable.configKey, key));
+    if (existing.length > 0) {
+      const [updated] = await db
+        .update(chatbotConfigTable)
+        .set({ configValue: value, ...(description && { description }) })
+        .where(eq(chatbotConfigTable.configKey, key))
+        .returning();
+      return res.json(updated);
+    } else {
+      const [created] = await db
+        .insert(chatbotConfigTable)
+        .values({ configKey: key, configValue: value, description: description ?? "" })
+        .returning();
+      return res.json(created);
+    }
+  } catch {
+    return res.status(500).json({ error: "Failed to update config" });
+  }
+});
+
+// ── Guest Sessions ────────────────────────────────────────────────────────────
+router.get("/guest-sessions", requireAdmin, async (req, res) => {
+  try {
+    const limit = parseInt((req.query.limit as string) ?? "100");
+    const sessions = await db
+      .select({
+        id: guestSessionsTable.id,
+        guestId: guestSessionsTable.guestId,
+        class: guestSessionsTable.class,
+        subject: guestSessionsTable.subject,
+        score: guestSessionsTable.score,
+        converted: guestSessionsTable.converted,
+        studentId: guestSessionsTable.studentId,
+        createdAt: guestSessionsTable.createdAt,
+      })
+      .from(guestSessionsTable)
+      .limit(limit);
+
+    const total = await db.select({ count: count() }).from(guestSessionsTable);
+    const converted = await db.select({ count: count() }).from(guestSessionsTable).where(eq(guestSessionsTable.converted, true));
+
+    return res.json({
+      sessions,
+      stats: { total: Number(total[0]?.count ?? 0), converted: Number(converted[0]?.count ?? 0) },
+    });
+  } catch {
+    return res.status(500).json({ error: "Failed to get guest sessions" });
+  }
+});
+
+// ── Admin: update student plan ─────────────────────────────────────────────
+router.patch("/students/:id/plan", requireAdmin, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const { plan } = req.body;
+    if (!plan || !["free", "paid"].includes(plan)) return res.status(400).json({ error: "Invalid plan" });
+
+    const [student] = await db
+      .update(studentsTable)
+      .set({ plan, planActivatedAt: plan === "paid" ? new Date() : null })
+      .where(eq(studentsTable.id, id))
+      .returning();
+    return res.json(student);
+  } catch {
+    return res.status(500).json({ error: "Failed to update plan" });
+  }
+});
+
+// ── Admin: Diagnostic Questions CRUD ──────────────────────────────────────────
+import { diagnosticQuestionsTable } from "@workspace/db";
+
+router.get("/diagnostic-questions", requireAdmin, async (_req, res) => {
+  try {
+    const questions = await db.select().from(diagnosticQuestionsTable);
+    return res.json(questions);
+  } catch {
+    return res.status(500).json({ error: "Failed to get questions" });
+  }
+});
+
+router.post("/diagnostic-questions", requireAdmin, async (req, res) => {
+  try {
+    const { class: cls, subject, question, options, correctAnswer, explanation, topic, difficulty } = req.body;
+    if (!cls || !subject || !question || !correctAnswer) return res.status(400).json({ error: "Missing required fields" });
+
+    const [q] = await db.insert(diagnosticQuestionsTable).values({
+      class: cls, subject, question,
+      options: options ?? [],
+      correctAnswer,
+      explanation: explanation ?? "",
+      topic: topic ?? "",
+      difficulty: difficulty ?? "medium",
+    }).returning();
+    return res.status(201).json(q);
+  } catch {
+    return res.status(500).json({ error: "Failed to create question" });
+  }
+});
+
+router.delete("/diagnostic-questions/:id", requireAdmin, async (req, res) => {
+  try {
+    await db.delete(diagnosticQuestionsTable).where(eq(diagnosticQuestionsTable.id, parseInt(req.params.id)));
+    return res.json({ success: true });
+  } catch {
+    return res.status(500).json({ error: "Failed to delete question" });
+  }
+});
+
 export default router;
+

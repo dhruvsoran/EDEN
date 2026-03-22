@@ -6,6 +6,7 @@ import {
   studyPlansTable,
   smartNotesTable,
   aiLogsTable,
+  chatbotConfigTable,
 } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
@@ -199,7 +200,6 @@ router.get("/students/:id/usage", async (req, res) => {
 
     const plan = student.plan ?? "free";
 
-    // Exam papers per subject
     const examRows = await db
       .select({
         subject: aiLogsTable.subject,
@@ -214,14 +214,12 @@ router.get("/students/:id/usage", async (req, res) => {
       if (row.subject) examUsage[row.subject] = Number(row.count);
     }
 
-    // Notes count
     const [notesRes] = await db
       .select({ count: sql<number>`count(*)` })
       .from(smartNotesTable)
       .where(eq(smartNotesTable.studentId, studentId));
     const notesUsed = Number(notesRes?.count ?? 0);
 
-    // Today's doubts
     const [doubtsRes] = await db
       .select({ count: sql<number>`count(*)` })
       .from(aiLogsTable)
@@ -246,13 +244,19 @@ router.get("/students/:id/usage", async (req, res) => {
   }
 });
 
-// Upgrade student plan (admin only — verify with admin header)
+// ============================================================
+// ADMIN ROUTES
+// ============================================================
+
+// Admin middleware helper
+function isAdmin(req: any): boolean {
+  return req.headers["x-admin-phone"] === "7818093944";
+}
+
+// Admin — upgrade/downgrade via plan body (existing route)
 router.post("/students/:id/upgrade", async (req, res) => {
   try {
-    const adminPhone = req.headers["x-admin-phone"];
-    if (adminPhone !== "7818093944") {
-      return res.status(403).json({ error: "Admin access required" });
-    }
+    if (!isAdmin(req)) return res.status(403).json({ error: "Admin access required" });
     const studentId = parseInt(req.params.id);
     const { plan } = req.body;
     if (!["free", "paid"].includes(plan)) {
@@ -267,6 +271,42 @@ router.post("/students/:id/upgrade", async (req, res) => {
     return res.json({ success: true, student: serializeStudent(student) });
   } catch (err) {
     return res.status(500).json({ error: "Failed to upgrade plan" });
+  }
+});
+
+// ✅ NEW: Admin — Activate Pro (called from admin panel)
+router.post("/admin/students/:id/upgrade", async (req, res) => {
+  try {
+    if (!isAdmin(req)) return res.status(403).json({ error: "Admin access required" });
+    const studentId = parseInt(req.params.id);
+    const [student] = await db
+      .update(studentsTable)
+      .set({ plan: "paid", planActivatedAt: new Date() })
+      .where(eq(studentsTable.id, studentId))
+      .returning();
+    if (!student) return res.status(404).json({ error: "Student not found" });
+    console.log(`[Admin] ✅ Upgraded ${student.fullName} to Pro`);
+    return res.json({ success: true, student: serializeStudent(student) });
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to upgrade plan" });
+  }
+});
+
+// ✅ NEW: Admin — Revoke Pro (called from admin panel)
+router.post("/admin/students/:id/downgrade", async (req, res) => {
+  try {
+    if (!isAdmin(req)) return res.status(403).json({ error: "Admin access required" });
+    const studentId = parseInt(req.params.id);
+    const [student] = await db
+      .update(studentsTable)
+      .set({ plan: "free", planActivatedAt: null })
+      .where(eq(studentsTable.id, studentId))
+      .returning();
+    if (!student) return res.status(404).json({ error: "Student not found" });
+    console.log(`[Admin] ⬇️ Downgraded ${student.fullName} to Free`);
+    return res.json({ success: true, student: serializeStudent(student) });
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to downgrade plan" });
   }
 });
 
@@ -604,7 +644,6 @@ Keep language simple for Class ${student.class} (age ${getAge(student.class)}). 
 
     const content = response.choices[0]?.message?.content ?? "";
 
-    // Extract key terms from pipe-separated KEY TERMS line
     const keyTermsMatch = content.match(/KEY TERMS:\s*\n?(.*)/i);
     let keyTerms: string[] = [];
     if (keyTermsMatch) {
@@ -658,7 +697,6 @@ router.post("/students/:id/exam-predictor", async (req, res) => {
     const [student] = await db.select().from(studentsTable).where(eq(studentsTable.id, studentId));
     if (!student) return res.status(404).json({ error: "Student not found" });
 
-    // Freemium gate: free users get 5 papers per subject
     if ((student.plan ?? "free") === "free") {
       const [usageRes] = await db
         .select({ count: sql<number>`count(*)` })
@@ -778,7 +816,6 @@ Generate questions for ALL sections. For Section A include at least 10 questions
       messages: [{ role: "user", content: prompt }],
     });
 
-    // ✅ TOKEN LOGGING
     const usage = response.usage;
     console.log("=== EXAM PREDICTOR TOKEN USAGE ===");
     console.log("Input tokens:", usage?.prompt_tokens);
@@ -798,7 +835,6 @@ Generate questions for ALL sections. For Section A include at least 10 questions
       return res.status(500).json({ error: "AI returned incomplete paper. Please try again." });
     }
 
-    // ✅ FIXED: removed duplicate studentId2, using existing studentId
     logAiActivity(studentId, "exam", subject, `Class ${cls} ${subject} Paper`, `Generate board exam paper`, result.examPaper?.title ?? "", { cls });
 
     return res.json({ ...result, generatedAt: new Date().toISOString() });
@@ -858,7 +894,6 @@ Respond with JSON:
       messages: [{ role: "user", content: prompt }],
     });
 
-    // ✅ TOKEN LOGGING for solutions
     const usage = response.usage;
     console.log("=== SOLUTIONS TOKEN USAGE ===");
     console.log("Input tokens:", usage?.prompt_tokens);
@@ -877,6 +912,73 @@ Respond with JSON:
   } catch (err) {
     console.error("Solutions error:", err);
     return res.status(500).json({ error: "Failed to generate solutions" });
+  }
+});
+
+// ============================================================
+// STRATEGY CHAT (replaces Planner — uses master prompt from DB)
+// ============================================================
+router.post("/students/:id/strategy-chat", async (req, res) => {
+  try {
+    const studentId = parseInt(req.params.id);
+    const { messages: conversationHistory = [], userMessage } = req.body;
+
+    const [student] = await db.select().from(studentsTable).where(eq(studentsTable.id, studentId));
+    const cls = student?.class ?? "10";
+    const board = student?.board ?? "CBSE";
+
+    // Fetch master prompt from DB
+    let masterPrompt = `You are Eden, a warm and encouraging study strategist for Indian Class 10/11/12 students. 
+Ask one clear question at a time to understand the student's exam situation, then generate a detailed day-wise study plan.
+Focus on CBSE/board exam preparation. Be specific, practical, and motivating.
+After collecting information about their exam, timeline, hours available, weak subjects, and study preferences, 
+generate a concrete day-wise study plan prioritizing weak subjects and high-weightage topics.`;
+
+    try {
+      const [config] = await db.select().from(chatbotConfigTable).where(eq(chatbotConfigTable.configKey, "strategy_master_prompt"));
+      if (config?.configValue) masterPrompt = config.configValue;
+    } catch {}
+
+    const systemPrompt = `${masterPrompt}
+
+Student context: Class ${cls} ${board} student, Name: ${student?.fullName ?? "Student"}
+Today's date: ${new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}`;
+
+    const messages: any[] = [
+      { role: "system", content: systemPrompt },
+      ...conversationHistory,
+      { role: "user", content: userMessage },
+    ];
+
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("X-Accel-Buffering", "no");
+
+    const stream = await openai.chat.completions.create({
+      model: "gpt-4o",
+      messages,
+      stream: true,
+      max_tokens: 1500,
+      temperature: 0.7,
+    });
+
+    let fullContent = "";
+    for await (const chunk of stream) {
+      const text = chunk.choices[0]?.delta?.content ?? "";
+      if (text) {
+        fullContent += text;
+        res.write(`data: ${JSON.stringify({ text })}\n\n`);
+      }
+    }
+
+    res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+    res.end();
+
+    logAiActivity(studentId, "plan", undefined, "Strategy chat", userMessage, fullContent.slice(0, 500));
+  } catch (err) {
+    console.error(err);
+    res.write(`data: ${JSON.stringify({ error: "Failed to generate strategy" })}\n\n`);
+    res.end();
   }
 });
 

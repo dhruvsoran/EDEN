@@ -1,12 +1,16 @@
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { getAdminPhone, clearAdminPhone } from "@/lib/api";
 import Login from "@/pages/Login";
 import Dashboard from "@/pages/Dashboard";
 import Students from "@/pages/Students";
 import StudentDetail from "@/pages/StudentDetail";
 import AiLogs from "@/pages/AiLogs";
+import Papers from "@/pages/Papers";
+import GuestSessions from "@/pages/GuestSessions";
+import ChatbotConfig from "@/pages/ChatbotConfig";
+import ExamAttempts from "@/pages/ExamAttempts";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30000 } } });
 
@@ -15,7 +19,11 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const NAV = [
   { path: "/", label: "Dashboard", icon: "📊" },
   { path: "/students", label: "Students", icon: "👥" },
+  { path: "/papers", label: "Papers", icon: "📄" },
+  { path: "/exam-attempts", label: "Exam Attempts", icon: "✍️" },
+  { path: "/guest-sessions", label: "Guest Sessions", icon: "🔍" },
   { path: "/ai-logs", label: "AI Logs", icon: "🤖" },
+  { path: "/chatbot-config", label: "Chatbot Config", icon: "⚙️" },
 ];
 
 function Sidebar({ onLogout }: { onLogout: () => void }) {
@@ -33,7 +41,7 @@ function Sidebar({ onLogout }: { onLogout: () => void }) {
           </div>
         </div>
       </div>
-      <nav className="flex-1 p-3 space-y-1">
+      <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
         {NAV.map(n => (
           <a key={n.path} href={`${BASE}${n.path === "/" ? "" : n.path}`}
             className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
@@ -72,7 +80,11 @@ function AdminApp() {
           <Route path="/" component={Dashboard} />
           <Route path="/students" component={Students} />
           <Route path="/students/:id" component={StudentDetail} />
+          <Route path="/papers" component={Papers} />
+          <Route path="/exam-attempts" component={ExamAttempts} />
+          <Route path="/guest-sessions" component={GuestSessions} />
           <Route path="/ai-logs" component={AiLogs} />
+          <Route path="/chatbot-config" component={ChatbotConfig} />
           <Route>
             <div className="flex items-center justify-center h-full">
               <p className="text-muted-foreground">Page not found</p>

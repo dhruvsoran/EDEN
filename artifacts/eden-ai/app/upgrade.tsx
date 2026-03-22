@@ -16,20 +16,18 @@ import { useColors } from "@/hooks/useColors";
 import { useStudent } from "@/context/StudentContext";
 
 const FREE_FEATURES = [
-  { icon: "message-circle", label: "Socratic AI Chat", note: "Unlimited doubts" },
-  { icon: "book-open", label: "Smart Notes", note: "Up to 10 notes" },
-  { icon: "calendar", label: "Study Planner", note: "Full access" },
+  { icon: "message-circle", label: "Socratic AI Chat", note: "20 doubts/day" },
+  { icon: "file-text", label: "Exam Papers", note: "Locked papers" },
+  { icon: "compass", label: "Strategy Planner", note: "Full access" },
   { icon: "activity", label: "Progress Tracker", note: "Full access" },
-  { icon: "file-text", label: "Exam Predictor", note: "5 papers per subject" },
   { icon: "send", label: "Weekly Parent Report", note: "Every Sunday" },
 ];
 
 const PRO_FEATURES = [
-  { icon: "message-circle", label: "Socratic AI Chat", note: "Unlimited — priority" },
-  { icon: "book-open", label: "Smart Notes", note: "Unlimited notes" },
-  { icon: "calendar", label: "Study Planner", note: "Full access" },
+  { icon: "message-circle", label: "Socratic AI Chat", note: "Unlimited doubts" },
+  { icon: "file-text", label: "All Exam Papers", note: "Unlimited access" },
+  { icon: "compass", label: "Strategy Planner", note: "Full access" },
   { icon: "activity", label: "Progress Tracker", note: "Full access + insights" },
-  { icon: "file-text", label: "Exam Predictor", note: "Unlimited papers" },
   { icon: "send", label: "Weekly Parent Report", note: "Every Sunday" },
   { icon: "star", label: "All Future Features", note: "First access" },
   { icon: "zap", label: "Priority AI Speed", note: "Faster responses" },
@@ -116,7 +114,7 @@ export default function UpgradeScreen() {
               <Text style={styles.proTagText}>POPULAR</Text>
             </View>
             <Text style={styles.planLabelPro}>Eden Pro</Text>
-            <Text style={styles.planPricePro}>₹199<Text style={styles.planPriceSubPro}>/month</Text></Text>
+            <Text style={styles.planPricePro}>₹10<Text style={styles.planPriceSubPro}>/month</Text></Text>
             <View style={[styles.planDivider, { backgroundColor: "rgba(255,255,255,0.2)" }]} />
             {PRO_FEATURES.map((f, i) => (
               <View key={i} style={styles.featureRow}>
@@ -134,7 +132,7 @@ export default function UpgradeScreen() {
         <View style={[styles.whyCard, { backgroundColor: C.surface, borderColor: C.border }]}>
           <Text style={[styles.whyTitle, { color: C.text }]}>Why upgrade?</Text>
           <Text style={[styles.whyText, { color: C.textSecondary }]}>
-            Free users get 5 exam papers per subject — great to start with! Pro users generate unlimited predicted papers, unlocking full board-pattern practice for every subject, all year round.
+            Free users can access publicly available papers. Pro users unlock all premium board-pattern exam papers — full access to every subject, all year round. Just ₹10/month, cancel anytime.
           </Text>
         </View>
 
@@ -152,7 +150,7 @@ export default function UpgradeScreen() {
         <Pressable onPress={handleUpgrade} style={styles.ctaButton}>
           <LinearGradient colors={["#10B981", "#047857"]} style={styles.ctaGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
             <Feather name="message-circle" size={20} color="#fff" />
-            <Text style={styles.ctaText}>Upgrade via WhatsApp — ₹199/month</Text>
+            <Text style={styles.ctaText}>Upgrade via WhatsApp — just ₹10/month</Text>
           </LinearGradient>
         </Pressable>
         <Text style={[styles.ctaNote, { color: C.textSecondary }]}>

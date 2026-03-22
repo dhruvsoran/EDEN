@@ -14,7 +14,6 @@ import { useColors } from "@/hooks/useColors";
 import { useStudent } from "@/context/StudentContext";
 import { getApiUrl } from "@/lib/query-client";
 import { SpringButton } from "@/components/SpringButton";
-import { GlassCard } from "@/components/GlassCard";
 import { FlameStreak } from "@/components/FlameStreak";
 
 type Progress = {
@@ -29,8 +28,8 @@ type Progress = {
 
 const QUICK_ACTIONS = [
   { icon: "message-circle", label: "Ask Doubt", emoji: "💬", colorKey: "tint", bgKey: "successLight", route: "/(tabs)/chat" },
-  { icon: "calendar", label: "Study Plan", emoji: "📅", colorKey: "blue", bgKey: "blueLight", route: "/(tabs)/planner" },
-  { icon: "book-open", label: "My Notes", emoji: "📝", colorKey: "warn", bgKey: "warnLight", route: "/(tabs)/notes" },
+  { icon: "file-text", label: "Papers", emoji: "📄", colorKey: "blue", bgKey: "blueLight", route: "/(tabs)/papers" },
+  { icon: "compass", label: "Strategy", emoji: "🧭", colorKey: "warn", bgKey: "warnLight", route: "/(tabs)/strategy" },
   { icon: "activity", label: "Progress", emoji: "📊", colorKey: "tint", bgKey: "successLight", route: "/(tabs)/progress" },
 ] as const;
 
@@ -69,6 +68,7 @@ export default function HomeScreen() {
   const className = student?.class ? `Class ${student.class}` : "";
   const boardName = student?.board ?? "CBSE";
   const isBoardYear = student?.class === "10" || student?.class === "12";
+  const currentScore = progress?.edenScore ?? student?.edenScore ?? 50;
 
   return (
     <ScrollView
@@ -93,20 +93,37 @@ export default function HomeScreen() {
               </Text>
             )}
           </View>
+
+          {/* ✅ FIXED: replaced GlassCard with solid View for Android */}
           {streak > 0 && (
-            <GlassCard intensity={15} borderRadius={14} style={{ paddingHorizontal: 12, paddingVertical: 8 }}>
+            <View style={{
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              backgroundColor: "rgba(0,0,0,0.25)",
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: "rgba(255,255,255,0.15)",
+            }}>
               <FlameStreak streak={streak} color="#FF9500" size="sm" />
-            </GlassCard>
+            </View>
           )}
         </View>
 
-        {/* Eden Score card */}
-        <GlassCard intensity={15} borderRadius={20} style={{ padding: 20 }}>
+        {/* ✅ FIXED: Eden Score card — solid dark background for Android visibility */}
+        <View style={{
+          padding: 20,
+          backgroundColor: "rgba(0,0,0,0.30)",
+          borderRadius: 20,
+          borderWidth: 1,
+          borderColor: "rgba(255,255,255,0.15)",
+        }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: "rgba(255,255,255,0.55)", marginBottom: 4 }}>Eden Score</Text>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: "rgba(255,255,255,0.6)", marginBottom: 4 }}>
+                Eden Score
+              </Text>
               <Text style={{ fontSize: 48, fontFamily: "Inter_700Bold", color: "#fff", lineHeight: 54 }}>
-                {progress?.edenScore ?? student?.edenScore ?? 50}
+                {currentScore}
               </Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 }}>
                 <Feather
@@ -119,25 +136,34 @@ export default function HomeScreen() {
                 </Text>
               </View>
             </View>
+
             <View style={{ alignItems: "flex-end", gap: 8 }}>
-              {/* Score ring/bar */}
               <View style={{ alignItems: "center" }}>
-                <View style={{ width: 80, height: 8, backgroundColor: "rgba(255,255,255,0.12)", borderRadius: 4, overflow: "hidden" }}>
+                <View style={{ width: 80, height: 8, backgroundColor: "rgba(255,255,255,0.15)", borderRadius: 4, overflow: "hidden" }}>
                   <View style={{
-                    height: "100%", backgroundColor: "#34D399", borderRadius: 4,
-                    width: `${Math.min(100, progress?.edenScore ?? student?.edenScore ?? 50)}%` as any,
+                    height: "100%",
+                    backgroundColor: "#34D399",
+                    borderRadius: 4,
+                    width: `${Math.min(100, currentScore)}%` as any,
                   }} />
                 </View>
-                <Text style={{ fontSize: 10, color: "rgba(255,255,255,0.35)", marginTop: 4 }}>out of 100</Text>
+                <Text style={{ fontSize: 10, color: "rgba(255,255,255,0.4)", marginTop: 4 }}>out of 100</Text>
               </View>
-              <View style={{ backgroundColor: "rgba(52,211,153,0.18)", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderColor: "rgba(52,211,153,0.3)" }}>
+              <View style={{
+                backgroundColor: "rgba(52,211,153,0.20)",
+                borderRadius: 10,
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderWidth: 1,
+                borderColor: "rgba(52,211,153,0.35)",
+              }}>
                 <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#34D399" }}>
-                  {(progress?.edenScore ?? 50) >= 75 ? "Excellent" : (progress?.edenScore ?? 50) >= 50 ? "Good" : "Keep going"}
+                  {currentScore >= 75 ? "Excellent" : currentScore >= 50 ? "Good" : "Keep going"}
                 </Text>
               </View>
             </View>
           </View>
-        </GlassCard>
+        </View>
       </LinearGradient>
 
       {/* Board year banner */}
@@ -155,11 +181,11 @@ export default function HomeScreen() {
         </View>
       )}
 
-      {/* Exam Predictor Banner */}
+      {/* Papers Banner */}
       <SpringButton
         onPress={() => {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-          router.push("/exam-predictor" as any);
+          router.push("/(tabs)/papers" as any);
         }}
         scaleDown={0.97}
         style={{ marginHorizontal: 16, marginTop: 16, borderRadius: 20, overflow: "hidden" }}
@@ -170,17 +196,17 @@ export default function HomeScreen() {
           style={{ padding: 18, flexDirection: "row", alignItems: "center", gap: 14 }}
         >
           <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)" }}>
-            <Feather name="target" size={26} color="#fff" />
+            <Feather name="file-text" size={26} color="#fff" />
           </View>
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
-              <Text style={{ fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff" }}>Exam Predictor</Text>
+              <Text style={{ fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff" }}>Exam Papers</Text>
               <View style={{ backgroundColor: "rgba(255,255,255,0.2)", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
-                <Text style={{ fontSize: 9, fontFamily: "Inter_700Bold", color: "#fff" }}>AI</Text>
+                <Text style={{ fontSize: 9, fontFamily: "Inter_700Bold", color: "#fff" }}>NEW</Text>
               </View>
             </View>
             <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.8)", lineHeight: 17 }}>
-              Analyses {className} {boardName} PYQs · Predict likely exam questions
+              {className} {boardName} papers · Practice in exam environment
             </Text>
           </View>
           <Feather name="chevron-right" size={20} color="rgba(255,255,255,0.7)" />

@@ -37,9 +37,9 @@ export default function WelcomeScreen() {
       <View style={styles.features}>
         {[
           { icon: "message-circle", label: "Socratic AI Chat", desc: "Learn by discovery, not memorization" },
-          { icon: "calendar", label: "Smart Study Planner", desc: "Balanced, personalized schedules" },
-          { icon: "book-open", label: "AI Smart Notes", desc: "Instant revision notes for any topic" },
-          { icon: "activity", label: "Weak Area Tracker", desc: "Know exactly what needs attention" },
+          { icon: "file-text", label: "Exam Papers", desc: "Practice real board-pattern papers" },
+          { icon: "compass", label: "Strategy Planner", desc: "AI-powered personalised study plans" },
+          { icon: "activity", label: "Progress Tracker", desc: "Know exactly what needs attention" },
         ].map((f) => (
           <View key={f.label} style={styles.featureRow}>
             <View style={styles.featureIcon}>
@@ -69,7 +69,7 @@ export default function WelcomeScreen() {
         </Pressable>
       </View>
 
-      <Text style={styles.footer}>For Class 6–12 students</Text>
+      <Text style={styles.footer}>For Class 10–12 students</Text>
     </LinearGradient>
   );
 }
