@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { SpringButton } from "@/components/SpringButton";
+import { ProfileAvatar } from "@/components/ProfileAvatar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
@@ -86,8 +87,11 @@ export default function PapersScreen() {
               Class {student?.class} · {student?.board}
             </Text>
           </View>
-          <View style={{ backgroundColor: C.tint + "15", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4 }}>
-            <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: C.tint }}>{papers.length} papers</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <View style={{ backgroundColor: C.tint + "15", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4 }}>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: C.tint }}>{papers.length} papers</Text>
+            </View>
+            <ProfileAvatar size={36} onLight />
           </View>
         </View>
 

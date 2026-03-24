@@ -63,10 +63,10 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="strategy"
+        name="planner"
         options={{
-          title: "Strategy",
-          tabBarIcon: ({ color }) => <Feather name="compass" size={22} color={color} />,
+          title: "Planner",
+          tabBarIcon: ({ color }) => <Feather name="calendar" size={22} color={color} />,
         }}
       />
       <Tabs.Screen
@@ -76,13 +76,16 @@ export default function TabLayout() {
           tabBarIcon: ({ color }) => <Feather name="activity" size={22} color={color} />,
         }}
       />
+      {/* Hidden from tab bar — accessible via profile avatar */}
       <Tabs.Screen
         name="settings"
         options={{
-          title: "More",
-          tabBarIcon: ({ color }) => <Feather name="settings" size={22} color={color} />,
+          href: null,
         }}
       />
+      {/* Hidden legacy screens */}
+      <Tabs.Screen name="notes" options={{ href: null }} />
+      <Tabs.Screen name="strategy" options={{ href: null }} />
     </Tabs>
   );
 }

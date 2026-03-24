@@ -15,6 +15,7 @@ import { useStudent } from "@/context/StudentContext";
 import { getApiUrl } from "@/lib/query-client";
 import { SpringButton } from "@/components/SpringButton";
 import { FlameStreak } from "@/components/FlameStreak";
+import { ProfileAvatar } from "@/components/ProfileAvatar";
 
 type Progress = {
   edenScore: number;
@@ -29,7 +30,7 @@ type Progress = {
 const QUICK_ACTIONS = [
   { icon: "message-circle", label: "Ask Doubt", emoji: "💬", colorKey: "tint", bgKey: "successLight", route: "/(tabs)/chat" },
   { icon: "file-text", label: "Papers", emoji: "📄", colorKey: "blue", bgKey: "blueLight", route: "/(tabs)/papers" },
-  { icon: "compass", label: "Strategy", emoji: "🧭", colorKey: "warn", bgKey: "warnLight", route: "/(tabs)/strategy" },
+  { icon: "compass", label: "Planner", emoji: "🧭", colorKey: "warn", bgKey: "warnLight", route: "/(tabs)/planner" },
   { icon: "activity", label: "Progress", emoji: "📊", colorKey: "tint", bgKey: "successLight", route: "/(tabs)/progress" },
 ] as const;
 
@@ -94,19 +95,21 @@ export default function HomeScreen() {
             )}
           </View>
 
-          {/* ✅ FIXED: replaced GlassCard with solid View for Android */}
-          {streak > 0 && (
-            <View style={{
-              paddingHorizontal: 12,
-              paddingVertical: 8,
-              backgroundColor: "rgba(0,0,0,0.25)",
-              borderRadius: 14,
-              borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.15)",
-            }}>
-              <FlameStreak streak={streak} color="#FF9500" size="sm" />
-            </View>
-          )}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            {streak > 0 && (
+              <View style={{
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                backgroundColor: "rgba(0,0,0,0.25)",
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: "rgba(255,255,255,0.15)",
+              }}>
+                <FlameStreak streak={streak} color="#FF9500" size="sm" />
+              </View>
+            )}
+            <ProfileAvatar size={38} onLight={false} />
+          </View>
         </View>
 
         {/* ✅ FIXED: Eden Score card — solid dark background for Android visibility */}

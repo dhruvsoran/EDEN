@@ -60,9 +60,9 @@ export default function Papers() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Upload failed");
-      setUploadMsg(
-        `Paper uploaded! ${data.sectionsExtracted ? "✓ Questions extracted" : "⚠ No questions extracted"} · ${data.solutionsExtracted ? "✓ Solutions extracted" : "⚠ No solutions extracted"}`
-      );
+      const qNote = data.sectionsExtracted ? "✓ Questions extracted" : `⚠ No questions extracted — ${data.extractionNote ?? "unknown reason"}`;
+      const sNote = data.solutionsExtracted ? "✓ Solutions extracted" : "⚠ No solutions extracted";
+      setUploadMsg(`Paper uploaded! ${qNote} · ${sNote}`);
       formRef.current.reset();
       qc.invalidateQueries({ queryKey: ["admin-papers"] });
     } catch (err: any) {

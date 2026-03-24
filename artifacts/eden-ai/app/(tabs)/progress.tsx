@@ -16,6 +16,7 @@ import { useStudent } from "@/context/StudentContext";
 import { getApiUrl } from "@/lib/query-client";
 import { FlameStreak } from "@/components/FlameStreak";
 import { GlassCard } from "@/components/GlassCard";
+import { ProfileAvatar } from "@/components/ProfileAvatar";
 
 type SubjectPerf = {
   subject: string;
@@ -96,10 +97,14 @@ export default function ProgressScreen() {
       >
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
           <Text style={{ fontSize: 24, fontFamily: "Inter_700Bold", color: "#fff", letterSpacing: -0.5 }}>Progress</Text>
-          {/* Flame streak */}
-          <GlassCard intensity={20} borderRadius={14} style={{ paddingHorizontal: 14, paddingVertical: 9 }}>
-            <FlameStreak streak={streak} color="#FF9500" size="sm" />
-          </GlassCard>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            {streak > 0 && (
+              <GlassCard intensity={20} borderRadius={14} style={{ paddingHorizontal: 14, paddingVertical: 9 }}>
+                <FlameStreak streak={streak} color="#FF9500" size="sm" />
+              </GlassCard>
+            )}
+            <ProfileAvatar size={36} onLight={false} />
+          </View>
         </View>
 
         {/* Score */}

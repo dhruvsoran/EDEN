@@ -1,7 +1,8 @@
 import { Router } from "express";
 import multer from "multer";
-import * as pdfParseModule from "pdf-parse";
-const pdfParse = (pdfParseModule as any).default ?? pdfParseModule;
+import { createRequire } from "module";
+const _require = createRequire(import.meta.url);
+const pdfParse: (buf: Buffer, opts?: any) => Promise<{ text: string; numpages: number }> = _require("pdf-parse");
 import { db } from "@workspace/db";
 import {
   examPapersTable,
@@ -30,9 +31,12 @@ export async function addEdenScore(studentId: number, points: number) {
 // ─── Helper: extract text from PDF buffer ───────────────────────────────────
 async function extractPdfText(buffer: Buffer): Promise<string> {
   try {
-    const data = await pdfParse(buffer);
-    return data.text ?? "";
-  } catch {
+    const data = await pdfParse(buffer, { max: 0 });
+    const text = data.text ?? "";
+    console.log(`[PDF] Extracted ${text.length} chars from ${data.numpages} pages`);
+    return text;
+  } catch (err) {
+    console.error("[PDF] Extraction failed:", err);
     return "";
   }
 }
@@ -299,15 +303,16 @@ adminRouter.post("/papers", requireAdmin, pdfUpload, async (req: any, res) => {
 
     if (qpFile) {
       const qpText = await extractPdfText(qpFile.buffer);
-      if (qpText.trim()) {
+      console.log(`[PDF] Question paper text length: ${qpText.length}`);
+      if (qpText.trim().length > 50) {
         try {
           const qpResponse = await openai.chat.completions.create({
             model: "gpt-4o",
             messages: [{
               role: "user",
-              content: `You are an exam paper parser. Extract all questions from this ${subject} Class ${cls} exam paper into structured JSON.
+              content: `You are an expert exam paper parser for Indian board exams (CBSE/ICSE/State Board). Extract ALL questions from this ${subject} Class ${cls} exam paper.
 
-Return ONLY valid JSON in this exact format:
+Return ONLY valid JSON — no markdown, no extra text:
 {
   "sections": [
     {
@@ -318,11 +323,11 @@ Return ONLY valid JSON in this exact format:
         {
           "qNo": 1,
           "type": "mcq",
-          "question": "Question text here",
+          "question": "Full question text here",
           "options": ["(a) Option A", "(b) Option B", "(c) Option C", "(d) Option D"],
           "marks": 1,
-          "chapter": "Chapter name",
-          "topic": "Topic name",
+          "chapter": "Chapter name if visible",
+          "topic": "Topic name if visible",
           "likelihood": "very_likely"
         }
       ]
@@ -330,18 +335,29 @@ Return ONLY valid JSON in this exact format:
   ]
 }
 
-Types: mcq, short, long, truefalse, fillblank, assertion
-likelihood: very_likely, likely, possible
+Rules:
+- type: "mcq" (multiple choice), "short" (short answer), "long" (essay/long answer), "truefalse", "fillblank", "assertion"
+- Include ALL questions, even if formatting is imperfect
+- For short/long questions, omit "options" field
+- likelihood: "very_likely" | "likely" | "possible"
+- If you cannot identify sections, put all in one section named "General"
 
 EXAM PAPER TEXT:
-${qpText.slice(0, 8000)}`
+${qpText.slice(0, 10000)}`
             }],
             response_format: { type: "json_object" },
             max_tokens: 4000,
           });
-          const parsed = JSON.parse(qpResponse.choices[0].message.content ?? "{}");
+          const content = qpResponse.choices[0].message.content ?? "{}";
+          console.log(`[AI] Question extraction response length: ${content.length}`);
+          const parsed = JSON.parse(content);
           sections = parsed.sections ?? null;
-        } catch {}
+          console.log(`[AI] Extracted ${sections?.length ?? 0} sections`);
+        } catch (err) {
+          console.error("[AI] Question extraction error:", err);
+        }
+      } else {
+        console.log("[PDF] Text too short or empty — PDF may be image-based");
       }
     }
 
@@ -391,11 +407,22 @@ ${solText.slice(0, 8000)}`
       difficulty: difficulty ?? "moderate",
       sections: sections ?? [],
       solutions: solutions ?? [],
-      isLocked: isLocked === "true" || isLocked === true,
+      isLocked: isLocked === "on" || isLocked === "true" || isLocked === true,
       uploadedBy: "admin",
     }).returning();
 
-    return res.status(201).json({ paper, sectionsExtracted: !!sections, solutionsExtracted: !!solutions });
+    const extractionNote = !qpFile
+      ? "No PDF uploaded"
+      : sections
+        ? `${sections.length} section(s) extracted`
+        : "PDF may be image-based (scanned) — text extraction not possible";
+
+    return res.status(201).json({
+      paper,
+      sectionsExtracted: !!sections,
+      solutionsExtracted: !!solutions,
+      extractionNote,
+    });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: "Failed to create paper" });

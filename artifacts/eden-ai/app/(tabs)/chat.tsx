@@ -18,6 +18,7 @@ import { useStudent } from "@/context/StudentContext";
 import { getApiUrl } from "@/lib/query-client";
 import { SpringButton } from "@/components/SpringButton";
 import { GlassCard } from "@/components/GlassCard";
+import { ProfileAvatar } from "@/components/ProfileAvatar";
 
 type Message = {
   id: string;
@@ -165,14 +166,15 @@ export default function ChatScreen() {
     <View style={{ flex: 1, backgroundColor: C.background }}>
       {/* Header — glassmorphism */}
       <GlassCard borderRadius={0} borderWidth={0} style={{ paddingTop: topPad + 10, paddingHorizontal: 20, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: C.border }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, flex: 1 }}>
           <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.successLight, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: C.tint + "40" }}>
             <Feather name="feather" size={18} color={C.tint} />
           </View>
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: C.text }}>Eden AI</Text>
             <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.textMuted }}>Socratic study companion</Text>
           </View>
+          <ProfileAvatar size={36} onLight />
         </View>
       </GlassCard>
 

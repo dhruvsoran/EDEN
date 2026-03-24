@@ -1,15 +1,21 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef, useCallback } from "react";
 import {
+  Animated,
+  KeyboardAvoidingView,
+  Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
+  ActivityIndicator,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Markdown from "react-native-markdown-display";
 import { useColors } from "@/hooks/useColors";
 import { useStudent } from "@/context/StudentContext";
 import { getApiUrl } from "@/lib/query-client";
@@ -17,6 +23,7 @@ import { SpringButton } from "@/components/SpringButton";
 import { GlassCard } from "@/components/GlassCard";
 import { Confetti } from "@/components/Confetti";
 import { EmojiLoader } from "@/components/EmojiLoader";
+import { ProfileAvatar } from "@/components/ProfileAvatar";
 
 type PlanDay = {
   date: string;
@@ -36,8 +43,21 @@ type StudyPlan = {
   createdAt: string;
 };
 
-const SUBJECTS = ["Maths", "Science", "English", "Hindi", "Social Science"];
+interface StrategyMessage {
+  role: "user" | "assistant";
+  content: string;
+  ts: number;
+}
+
+const SUBJECTS = ["Mathematics", "Physics", "Chemistry", "Biology", "English", "Accountancy", "Economics", "History", "Geography"];
 const HOURS = ["1", "1.5", "2", "2.5", "3"];
+
+const STRATEGY_STARTERS = [
+  "Help me improve my study plan",
+  "I'm struggling with a subject, help me",
+  "Make a revision schedule for my exam",
+  "What should I focus on this week?",
+];
 
 function defaultExamDate() {
   const d = new Date();
@@ -45,11 +65,51 @@ function defaultExamDate() {
   return d.toISOString().split("T")[0];
 }
 
+function AnimatedDots({ C }: { C: any }) {
+  const dot1 = useRef(new Animated.Value(0)).current;
+  const dot2 = useRef(new Animated.Value(0)).current;
+  const dot3 = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const animate = (dot: Animated.Value, delay: number) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(delay),
+          Animated.timing(dot, { toValue: 1, duration: 300, useNativeDriver: true }),
+          Animated.timing(dot, { toValue: 0, duration: 300, useNativeDriver: true }),
+          Animated.delay(600 - delay),
+        ])
+      );
+    const a1 = animate(dot1, 0);
+    const a2 = animate(dot2, 200);
+    const a3 = animate(dot3, 400);
+    a1.start(); a2.start(); a3.start();
+    return () => { a1.stop(); a2.stop(); a3.stop(); };
+  }, []);
+
+  return (
+    <View style={{ flexDirection: "row", gap: 5, paddingVertical: 6 }}>
+      {[dot1, dot2, dot3].map((dot, i) => (
+        <Animated.View
+          key={i}
+          style={{
+            width: 7, height: 7, borderRadius: 3.5,
+            backgroundColor: C.tint,
+            opacity: dot,
+            transform: [{ translateY: dot.interpolate({ inputRange: [0, 1], outputRange: [0, -4] }) }],
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
 export default function PlannerScreen() {
   const insets = useSafeAreaInsets();
   const { student } = useStudent();
   const C = useColors();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const botPad = Platform.OS === "web" ? 34 : insets.bottom;
 
   const [plan, setPlan] = useState<StudyPlan | null>(null);
   const [loading, setLoading] = useState(true);
@@ -57,10 +117,18 @@ export default function PlannerScreen() {
   const [deleting, setDeleting] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [examDate, setExamDate] = useState(defaultExamDate());
-  const [targetSubject, setTargetSubject] = useState("Maths");
+  const [targetSubject, setTargetSubject] = useState("Mathematics");
   const [dailyHours, setDailyHours] = useState("2");
   const [error, setError] = useState("");
   const [showConfetti, setShowConfetti] = useState(false);
+
+  // Strategy chat state
+  const [showChat, setShowChat] = useState(false);
+  const [messages, setMessages] = useState<StrategyMessage[]>([]);
+  const [chatInput, setChatInput] = useState("");
+  const [isStreaming, setIsStreaming] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const chatInputRef = useRef<TextInput>(null);
 
   useEffect(() => { fetchPlan(); }, [student]);
 
@@ -134,9 +202,78 @@ export default function PlannerScreen() {
     } catch {}
   }
 
+  const sendStrategyMessage = useCallback(async (text: string) => {
+    if (!text.trim() || isStreaming || !student?.id) return;
+    const userMsg = text.trim();
+    setChatInput("");
+
+    const newHistory = [...messages, { role: "user" as const, content: userMsg, ts: Date.now() }];
+    setMessages(newHistory);
+    setIsStreaming(true);
+
+    const assistantMsg: StrategyMessage = { role: "assistant", content: "", ts: Date.now() };
+    setMessages(prev => [...prev, assistantMsg]);
+
+    try {
+      const history = newHistory.slice(-12).map(m => ({ role: m.role, content: m.content }));
+      const response = await fetch(`${getApiUrl()}api/eden/students/${student.id}/strategy-chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: history.slice(0, -1), userMessage: userMsg }),
+      });
+
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+      if (!reader) throw new Error("No stream");
+
+      let fullText = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = decoder.decode(value);
+        for (const line of chunk.split("\n")) {
+          if (line.startsWith("data: ")) {
+            try {
+              const data = JSON.parse(line.slice(6));
+              if (data.text) {
+                fullText += data.text;
+                setMessages(prev => {
+                  const updated = [...prev];
+                  updated[updated.length - 1] = { ...updated[updated.length - 1], content: fullText };
+                  return updated;
+                });
+                scrollRef.current?.scrollToEnd({ animated: true });
+              }
+              if (data.done || data.error) break;
+            } catch {}
+          }
+        }
+      }
+    } catch {
+      setMessages(prev => {
+        const updated = [...prev];
+        updated[updated.length - 1] = { ...updated[updated.length - 1], content: "Sorry, something went wrong. Please try again." };
+        return updated;
+      });
+    } finally {
+      setIsStreaming(false);
+    }
+  }, [messages, isStreaming, student?.id]);
+
   const today = new Date().toISOString().split("T")[0];
   const completedCount = plan?.days.filter(d => d.completed).length ?? 0;
   const totalCount = plan?.days.length ?? 0;
+
+  const mdStyles = {
+    body: { color: C.text, fontFamily: "Inter_400Regular", fontSize: 14, lineHeight: 22 },
+    strong: { fontFamily: "Inter_700Bold", color: C.text },
+    heading2: { fontFamily: "Inter_700Bold", color: C.text, fontSize: 16, marginTop: 8, marginBottom: 4 },
+    heading3: { fontFamily: "Inter_600SemiBold", color: C.text, fontSize: 14, marginTop: 6, marginBottom: 2 },
+    code_block: { backgroundColor: C.backgroundSecondary, padding: 8, borderRadius: 8, fontFamily: "Inter_400Regular", fontSize: 13, color: C.textSecondary },
+    code_inline: { backgroundColor: C.backgroundSecondary, paddingHorizontal: 4, borderRadius: 4, fontFamily: "Inter_400Regular", color: C.tint },
+    blockquote: { backgroundColor: C.successLight, borderLeftWidth: 3, borderLeftColor: C.tint, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 },
+    paragraph: { marginTop: 0, marginBottom: 4, color: C.text },
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: C.background }}>
@@ -164,10 +301,11 @@ export default function PlannerScreen() {
           >
             <Feather name={showCreate ? "x" : "plus"} size={18} color={C.tint} />
           </SpringButton>
+          <ProfileAvatar size={36} onLight />
         </View>
       </GlassCard>
 
-      <ScrollView contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
         {/* Create form */}
         {showCreate && (
           <GlassCard style={{ margin: 16, padding: 20 }} intensity={35}>
@@ -311,6 +449,223 @@ export default function PlannerScreen() {
           </>
         )}
       </ScrollView>
+
+      {/* AI Assistant FAB */}
+      <SpringButton
+        onPress={() => setShowChat(true)}
+        scaleDown={0.92}
+        style={{
+          position: "absolute",
+          bottom: botPad + 72,
+          right: 20,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          backgroundColor: C.tint,
+          paddingHorizontal: 18,
+          paddingVertical: 13,
+          borderRadius: 28,
+          shadowColor: C.tint,
+          shadowOffset: { width: 0, height: 4 },
+          shadowOpacity: 0.35,
+          shadowRadius: 12,
+          elevation: 8,
+        }}
+      >
+        <Feather name="compass" size={18} color="#fff" />
+        <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" }}>Ask AI</Text>
+      </SpringButton>
+
+      {/* Strategy Chat Modal */}
+      <Modal
+        visible={showChat}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowChat(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: C.background }}>
+          {/* Modal Header */}
+          <View style={{
+            paddingTop: Platform.OS === "ios" ? 20 : 32,
+            paddingHorizontal: 20,
+            paddingBottom: 14,
+            backgroundColor: C.surface,
+            borderBottomWidth: 0.5,
+            borderBottomColor: C.border,
+            flexDirection: "row",
+            alignItems: "center",
+          }}>
+            <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: C.tint + "20", alignItems: "center", justifyContent: "center", marginRight: 10 }}>
+              <Feather name="compass" size={18} color={C.tint} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 17, fontFamily: "Inter_700Bold", color: C.text }}>AI Study Assistant</Text>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.textMuted }}>Adjust your plan, ask for strategies</Text>
+            </View>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              {messages.length > 0 && (
+                <Pressable
+                  onPress={() => {
+                    if (Platform.OS === "web") {
+                      if (!window.confirm("Clear this conversation?")) return;
+                    }
+                    setMessages([]);
+                    setChatInput("");
+                  }}
+                  hitSlop={8}
+                  style={({ pressed }) => ({
+                    opacity: pressed ? 0.6 : 1,
+                    padding: 8,
+                    borderRadius: 10,
+                    backgroundColor: C.backgroundSecondary,
+                    borderWidth: 1,
+                    borderColor: C.border,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 4,
+                  })}
+                >
+                  <Feather name="rotate-ccw" size={14} color={C.textMuted} />
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: C.textMuted }}>Clear</Text>
+                </Pressable>
+              )}
+              <Pressable
+                onPress={() => setShowChat(false)}
+                hitSlop={8}
+                style={({ pressed }) => ({
+                  opacity: pressed ? 0.6 : 1,
+                  width: 36,
+                  height: 36,
+                  borderRadius: 18,
+                  backgroundColor: C.backgroundSecondary,
+                  alignItems: "center",
+                  justifyContent: "center",
+                })}
+              >
+                <Feather name="x" size={18} color={C.text} />
+              </Pressable>
+            </View>
+          </View>
+
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+          >
+            <ScrollView
+              ref={scrollRef}
+              style={{ flex: 1 }}
+              contentContainerStyle={{ padding: 16, paddingBottom: 24, flexGrow: 1 }}
+              onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+              showsVerticalScrollIndicator={false}
+              keyboardDismissMode="on-drag"
+            >
+              {messages.length === 0 && (
+                <View style={{ flex: 1, paddingTop: 16 }}>
+                  <Text style={{ fontSize: 14, fontFamily: "Inter_400Regular", color: C.textMuted, textAlign: "center", marginBottom: 20, paddingHorizontal: 20 }}>
+                    I can help you adjust your study plan, create revision strategies, and give personalised advice.
+                  </Text>
+                  <View style={{ gap: 10 }}>
+                    {STRATEGY_STARTERS.map((s, i) => (
+                      <Pressable
+                        key={i}
+                        onPress={() => sendStrategyMessage(s)}
+                        style={({ pressed }) => ({
+                          backgroundColor: pressed ? C.tint + "15" : C.surface,
+                          borderRadius: 14,
+                          padding: 14,
+                          borderWidth: 1,
+                          borderColor: pressed ? C.tint + "40" : C.border,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 10,
+                        })}
+                      >
+                        <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: C.tint + "15", alignItems: "center", justifyContent: "center" }}>
+                          <Feather name="chevron-right" size={14} color={C.tint} />
+                        </View>
+                        <Text style={{ fontSize: 14, fontFamily: "Inter_500Medium", color: C.text, flex: 1 }}>{s}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              )}
+
+              {messages.map((msg, i) => (
+                <View key={i} style={{ marginBottom: 14, alignItems: msg.role === "user" ? "flex-end" : "flex-start" }}>
+                  {msg.role === "user" ? (
+                    <View style={{ backgroundColor: C.tint, borderRadius: 18, borderBottomRightRadius: 4, paddingHorizontal: 14, paddingVertical: 10, maxWidth: "80%" }}>
+                      <Text style={{ color: "#fff", fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 20 }}>{msg.content}</Text>
+                    </View>
+                  ) : (
+                    <View style={{ backgroundColor: C.surface, borderRadius: 18, borderBottomLeftRadius: 4, paddingHorizontal: 16, paddingVertical: 12, maxWidth: "92%", borderWidth: 0.5, borderColor: C.border }}>
+                      {msg.content ? (
+                        <Markdown style={mdStyles as any}>{msg.content}</Markdown>
+                      ) : (
+                        <AnimatedDots C={C} />
+                      )}
+                    </View>
+                  )}
+                </View>
+              ))}
+            </ScrollView>
+
+            <View style={{
+              flexDirection: "row",
+              alignItems: "flex-end",
+              gap: 10,
+              paddingHorizontal: 16,
+              paddingTop: 10,
+              paddingBottom: Math.max(botPad, 20),
+              backgroundColor: C.surface,
+              borderTopWidth: 0.5,
+              borderTopColor: C.border,
+            }}>
+              <TextInput
+                ref={chatInputRef}
+                style={{
+                  flex: 1,
+                  backgroundColor: C.backgroundSecondary,
+                  borderRadius: 22,
+                  paddingHorizontal: 16,
+                  paddingVertical: 10,
+                  fontSize: 14,
+                  fontFamily: "Inter_400Regular",
+                  color: C.text,
+                  borderWidth: 1,
+                  borderColor: C.border,
+                  maxHeight: 120,
+                  minHeight: 44,
+                }}
+                value={chatInput}
+                onChangeText={setChatInput}
+                placeholder="Ask about your study plan..."
+                placeholderTextColor={C.textMuted}
+                multiline
+                onSubmitEditing={() => sendStrategyMessage(chatInput)}
+              />
+              <Pressable
+                onPress={() => sendStrategyMessage(chatInput)}
+                disabled={!chatInput.trim() || isStreaming}
+                style={({ pressed }) => ({
+                  width: 44,
+                  height: 44,
+                  borderRadius: 22,
+                  backgroundColor: chatInput.trim() && !isStreaming ? C.tint : C.border,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  opacity: pressed ? 0.8 : 1,
+                })}
+              >
+                {isStreaming ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Feather name="send" size={18} color={chatInput.trim() ? "#fff" : C.textMuted} />
+                )}
+              </Pressable>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
     </View>
   );
 }
