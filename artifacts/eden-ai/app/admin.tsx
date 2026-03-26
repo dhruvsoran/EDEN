@@ -38,7 +38,7 @@ async function adminFetch(path: string, options?: RequestInit) {
   return res.json();
 }
 
-type Tab = "dashboard" | "papers" | "students" | "logs";
+type Tab = "dashboard" | "papers" | "students" | "guests" | "logs";
 
 // ─── Dashboard Tab ───────────────────────────────────────────────────────────
 function DashboardTab({ C }: { C: any }) {
@@ -727,6 +727,99 @@ function LogsTab({ C }: { C: any }) {
   );
 }
 
+// ─── Guests Tab ───────────────────────────────────────────────────────────────
+function GuestsTab({ C }: { C: any }) {
+  const [data, setData] = useState<any>(null);
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await adminFetch("/guest-sessions?limit=50");
+      setSessions(res.sessions ?? []);
+      setData(res.stats ?? { total: 0, converted: 0 });
+    } catch (e) { console.error(e); }
+    finally { setLoading(false); setRefreshing(false); }
+  }, []);
+
+  useEffect(() => { load(); }, []);
+
+  if (loading) return <ActivityIndicator style={{ marginTop: 40 }} color={C.tint} />;
+
+  const convRate = data?.total > 0 ? Math.round((data.converted / data.total) * 100) : 0;
+
+  return (
+    <ScrollView
+      contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 12 }}
+      showsVerticalScrollIndicator={false}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={C.tint} />}
+    >
+      {/* Stats */}
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        {[
+          { label: "Total Guests", value: data?.total ?? 0, icon: "👤", bg: "#EFF6FF", fg: "#2563EB" },
+          { label: "Converted", value: data?.converted ?? 0, icon: "✅", bg: C.successLight, fg: C.tint },
+          { label: "Conv. Rate", value: `${convRate}%`, icon: "📈", bg: "#F3E8FF", fg: "#7C3AED" },
+        ].map(s => (
+          <View key={s.label} style={{ flex: 1, backgroundColor: C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border, padding: 12, alignItems: "center" }}>
+            <Text style={{ fontSize: 20, marginBottom: 4 }}>{s.icon}</Text>
+            <Text style={{ fontSize: 20, fontFamily: "Inter_700Bold", color: C.text }}>{s.value}</Text>
+            <Text style={{ fontSize: 10, fontFamily: "Inter_500Medium", color: C.textMuted, marginTop: 2, textAlign: "center" }}>{s.label}</Text>
+          </View>
+        ))}
+      </View>
+
+      {/* Sessions list */}
+      <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: C.textMuted }}>Recent Guest Sessions</Text>
+      {sessions.length === 0
+        ? (
+          <View style={{ alignItems: "center", paddingVertical: 32 }}>
+            <Text style={{ fontSize: 32, marginBottom: 10 }}>👤</Text>
+            <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: C.textMuted }}>No guest sessions yet</Text>
+            <Text style={{ fontSize: 13, color: C.textMuted, marginTop: 4 }}>Sessions appear when guests take the diagnostic quiz</Text>
+          </View>
+        )
+        : sessions.map((gs: any) => {
+          const pct = gs.score != null && gs.total > 0 ? Math.round((gs.score / (gs.total ?? 10)) * 100) : null;
+          return (
+            <View key={gs.id} style={{ backgroundColor: C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border, padding: 14 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: "#EFF6FF", alignItems: "center", justifyContent: "center" }}>
+                  <Text style={{ fontSize: 18 }}>👤</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: C.text }}>
+                      Class {gs.class} · {gs.subject}
+                    </Text>
+                    {gs.converted && (
+                      <View style={{ backgroundColor: C.successLight, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+                        <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: C.tint }}>Signed Up</Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text style={{ fontSize: 11, color: C.textMuted, marginTop: 2 }}>
+                    {new Date(gs.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                  </Text>
+                </View>
+                {pct != null && (
+                  <View style={{ alignItems: "flex-end" }}>
+                    <Text style={{ fontSize: 18, fontFamily: "Inter_700Bold", color: pct >= 70 ? "#16A34A" : pct >= 40 ? "#D97706" : "#DC2626" }}>
+                      {gs.score}/{gs.total ?? 10}
+                    </Text>
+                    <Text style={{ fontSize: 10, color: C.textMuted }}>{pct}%</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          );
+        })
+      }
+    </ScrollView>
+  );
+}
+
 // ─── Main Admin Screen ────────────────────────────────────────────────────────
 export default function AdminScreen() {
   const C = useColors();
@@ -739,6 +832,7 @@ export default function AdminScreen() {
     { key: "dashboard", label: "Overview", icon: "bar-chart-2" },
     { key: "papers", label: "Papers", icon: "file-text" },
     { key: "students", label: "Students", icon: "users" },
+    { key: "guests", label: "Guests", icon: "user-plus" },
     { key: "logs", label: "Logs", icon: "activity" },
   ];
 
@@ -777,6 +871,7 @@ export default function AdminScreen() {
         {tab === "dashboard" && <DashboardTab C={C} />}
         {tab === "papers" && <PapersTab C={C} />}
         {tab === "students" && <StudentsTab C={C} />}
+        {tab === "guests" && <GuestsTab C={C} />}
         {tab === "logs" && <LogsTab C={C} />}
       </View>
     </View>
