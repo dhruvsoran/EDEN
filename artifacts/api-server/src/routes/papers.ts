@@ -13,6 +13,7 @@ import {
 import { eq, sql } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
 import { ai } from "@workspace/integrations-gemini-ai";
+import { jsonrepair } from "jsonrepair";
 import { batchProcessWithSSE } from "@workspace/integrations-gemini-ai/batch";
 
 const router = Router();
@@ -508,6 +509,28 @@ adminRouter.patch("/papers/:id/toggle-lock", requireAdmin, async (req, res) => {
 
 // ─── GEMINI PAPER GENERATION ──────────────────────────────────────────────────
 
+// Fixes literal control characters inside JSON string values that break JSON.parse
+function sanitizeJsonString(raw: string): string {
+  let out = "";
+  let inString = false;
+  let escape = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    const code = raw.charCodeAt(i);
+    if (escape) { out += ch; escape = false; continue; }
+    if (ch === "\\") { out += ch; escape = true; continue; }
+    if (ch === '"') { inString = !inString; out += ch; continue; }
+    if (inString) {
+      if (code === 0x0A) { out += "\\n"; continue; }          // literal \n → \\n
+      if (code === 0x0D) { out += "\\r"; continue; }          // literal \r → \\r
+      if (code === 0x09) { out += "\\t"; continue; }          // literal \t → \\t
+      if (code < 0x20 || code === 0x7F) { continue; }        // drop other control chars
+    }
+    out += ch;
+  }
+  return out;
+}
+
 const GEN_CLASSES = ["10", "11", "12"];
 const GEN_SUBJECTS = ["Physics", "Chemistry", "Maths", "Biology", "English"];
 const GEMINI_MODEL = "gemini-2.5-flash";
@@ -583,6 +606,7 @@ async function runGeminiGeneration(cls: string, subject: string, paperNumber: nu
 
   let raw = response.text ?? "";
   raw = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim();
+  raw = sanitizeJsonString(raw);
 
   const parsed = JSON.parse(raw);
   if (!Array.isArray(parsed.sections) || parsed.sections.length === 0) {
@@ -632,7 +656,7 @@ adminRouter.post("/papers/generate-all", requireAdmin, async (req, res) => {
       const [inserted] = await db.insert(examPapersTable).values({
         class: cls, subject, board: "CBSE", title, totalMarks, duration,
         difficulty: num <= 3 ? "easy" : num <= 7 ? "moderate" : "hard",
-        isLocked, isPublished: false, paperNumber: num,
+        isLocked, isPublished: true, paperNumber: num,
         generationStatus: "pending", generatedBy: GEMINI_MODEL,
         sections: [], solutions: [], uploadedBy: "gemini",
       }).returning();
@@ -659,6 +683,7 @@ adminRouter.post("/papers/generate-all", requireAdmin, async (req, res) => {
         solutions: result.solutions,
         generationStatus: "done",
         generatedBy: GEMINI_MODEL,
+        isPublished: true,
       }).where(eq(examPapersTable.id, job.paperId));
       send({ type: "done_paper", paperId: job.paperId, title: job.title, message: `✓ ${job.title}` });
       return job.paperId;
@@ -705,7 +730,7 @@ adminRouter.post("/papers/generate-single", requireAdmin, async (req, res) => {
     const [inserted] = await db.insert(examPapersTable).values({
       class: cls, subject, board: "CBSE", title, totalMarks, duration,
       difficulty: n <= 3 ? "easy" : n <= 7 ? "moderate" : "hard",
-      isLocked, isPublished: false, paperNumber: n,
+      isLocked, isPublished: true, paperNumber: n,
       generationStatus: "pending", generatedBy: GEMINI_MODEL,
       sections: [], solutions: [], uploadedBy: "gemini",
     }).returning();
@@ -716,7 +741,7 @@ adminRouter.post("/papers/generate-single", requireAdmin, async (req, res) => {
     const result = await runGeminiGeneration(cls, subject, n);
     const [updated] = await db.update(examPapersTable).set({
       sections: result.sections, solutions: result.solutions,
-      generationStatus: "done", generatedBy: GEMINI_MODEL,
+      generationStatus: "done", generatedBy: GEMINI_MODEL, isPublished: true,
     }).where(eq(examPapersTable.id, paperId)).returning();
     return res.json({ paper: updated, success: true });
   } catch (e: any) {
@@ -745,39 +770,49 @@ adminRouter.post("/papers/:id/generate-solutions", requireAdmin, async (req, res
     }
     if (allQuestions.length === 0) return res.status(400).json({ error: "No questions found in paper" });
 
-    const questionBlock = allQuestions.slice(0, 60).map(q =>
-      `Q${q.qNo} (${q.marks}m, ${q.type}): ${q.question}${Array.isArray(q.options) && q.options.length ? "\nOptions: " + q.options.join(" | ") : ""}`
-    ).join("\n\n");
+    // Generate solutions in batches of 20 to avoid token limit truncation
+    const BATCH_SIZE = 20;
+    const allSolutions: any[] = [];
+    for (let i = 0; i < allQuestions.length; i += BATCH_SIZE) {
+      const batch = allQuestions.slice(i, i + BATCH_SIZE);
+      const questionBlock = batch.map(q =>
+        `Q${q.qNo} (${q.marks}m, ${q.type}): ${q.question}${Array.isArray(q.options) && q.options.length ? "\nOptions: " + q.options.join(" | ") : ""}`
+      ).join("\n\n");
 
-    const prompt = `You are an expert CBSE ${paper.subject} teacher for Class ${paper.class}.
-Generate detailed step-by-step solutions for every question below.
+      const prompt = `You are an expert CBSE ${paper.subject} teacher for Class ${paper.class}.
+Generate concise step-by-step solutions for every question below.
+Keep each solution under 80 words. No LaTeX. Use plain text only.
 
-Return ONLY valid JSON, no markdown, no code fences:
-{
-  "solutions": [
-    {
-      "qNo": 1,
-      "correctAnswer": "Answer text or option letter",
-      "solution": "Full step-by-step solution with explanation",
-      "keyPoints": ["Key concept 1", "Key concept 2"],
-      "marksBreakdown": "1 mark for correct answer"
-    }
-  ]
-}
+Respond with a JSON code block like this:
+\`\`\`json
+{"solutions":[{"qNo":1,"correctAnswer":"A","solution":"Step-by-step explanation","keyPoints":["Point 1"],"marksBreakdown":"1m correct answer"}]}
+\`\`\`
 
 QUESTIONS:
 ${questionBlock}`;
 
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: { temperature: 0.3, maxOutputTokens: 8192, responseMimeType: "application/json" },
-    });
+      const response = await ai.models.generateContent({
+        model: GEMINI_MODEL,
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: { temperature: 0.2, maxOutputTokens: 8192, thinkingConfig: { thinkingBudget: 0 } },
+      });
 
-    let raw = response.text ?? "";
-    raw = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim();
-    const parsed = JSON.parse(raw);
-    const solutions = Array.isArray(parsed.solutions) ? parsed.solutions : [];
+      let raw = response.text ?? "";
+      // Extract JSON from code fence if present
+      const fence = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+      raw = fence ? fence[1].trim() : raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim();
+      raw = sanitizeJsonString(raw);
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.solutions)) allSolutions.push(...parsed.solutions);
+      } catch {
+        // Attempt repair for minor JSON issues
+        const repaired = jsonrepair(raw);
+        const parsed = JSON.parse(repaired);
+        if (Array.isArray(parsed.solutions)) allSolutions.push(...parsed.solutions);
+      }
+    }
+    const solutions = allSolutions;
 
     const [updated] = await db.update(examPapersTable)
       .set({ solutions, generatedBy: GEMINI_MODEL })

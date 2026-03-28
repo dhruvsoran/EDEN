@@ -120,6 +120,11 @@ function DashboardTab({ C }: { C: any }) {
 
 // ─── Papers Tab ───────────────────────────────────────────────────────────────
 const CLASSES = ["10", "11", "12"];
+const CLASS_SUBJECTS: Record<string, string[]> = {
+  "10": ["Physics", "Chemistry", "Maths", "Biology", "English", "Social Science", "Hindi"],
+  "11": ["Physics", "Chemistry", "Maths", "Biology", "English", "Economics", "Accountancy", "Business Studies", "History", "Geography", "Political Science"],
+  "12": ["Physics", "Chemistry", "Maths", "Biology", "English", "Economics", "Accountancy", "Business Studies", "History", "Geography", "Political Science"],
+};
 const BOARDS = ["CBSE", "ICSE", "UP Board", "Maharashtra Board", "Other"];
 const DIFFICULTIES = ["easy", "moderate", "hard"];
 const DIFF_COLORS: Record<string, { bg: string; fg: string }> = {
@@ -489,7 +494,10 @@ function PapersTab({ C }: { C: any }) {
               <Text style={s(C).label}>Class</Text>
               <View style={{ flexDirection: "row", gap: 8 }}>
                 {CLASSES.map(cls => (
-                  <Pressable key={cls} onPress={() => setGenForm(f => ({ ...f, class: cls }))}
+                  <Pressable key={cls} onPress={() => {
+                    const subs = CLASS_SUBJECTS[cls] ?? [];
+                    setGenForm(f => ({ ...f, class: cls, subject: subs[0] ?? "" }));
+                  }}
                     style={{ flex: 1, paddingVertical: 10, borderRadius: 12, alignItems: "center",
                       backgroundColor: genForm.class === cls ? "#7C3AED" : C.backgroundSecondary,
                       borderWidth: 1.5, borderColor: genForm.class === cls ? "#7C3AED" : C.border }}>
@@ -505,7 +513,7 @@ function PapersTab({ C }: { C: any }) {
             <View style={{ gap: 8 }}>
               <Text style={s(C).label}>Subject</Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {["Physics", "Chemistry", "Maths", "Biology", "English"].map(sub => (
+                {(CLASS_SUBJECTS[genForm.class] ?? []).map(sub => (
                   <Pressable key={sub} onPress={() => setGenForm(f => ({ ...f, subject: sub }))}
                     style={{
                       paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10,
