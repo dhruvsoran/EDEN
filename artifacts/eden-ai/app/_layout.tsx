@@ -5,6 +5,7 @@ import {
   Inter_700Bold,
 } from "@expo-google-fonts/inter";
 import { Feather } from "@expo/vector-icons";
+import * as Font from "expo-font";
 import { useFonts } from "expo-font";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
@@ -40,8 +41,16 @@ export default function RootLayout() {
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
-    ...Feather.font, // ✅ Preload Feather icons for Android
+    ...Feather.font,
   });
+
+  // Extra safety net: explicitly load icon fonts asynchronously
+  // so Android doesn't render placeholder boxes if useFonts races
+  useEffect(() => {
+    Font.loadAsync({
+      ...Feather.font,
+    }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (fontsLoaded || fontError) {

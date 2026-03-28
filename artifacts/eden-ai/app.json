@@ -26,6 +26,10 @@
     "web": {
       "favicon": "./assets/images/icon.png"
     },
+    "assetBundlePatterns": [
+      "**/*",
+      "node_modules/@expo/vector-icons/fonts/*.ttf"
+    ],
     "plugins": [
       [
         "expo-router",
@@ -33,7 +37,16 @@
           "origin": "https://replit.com/"
         }
       ],
-      "expo-font",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "node_modules/@expo/vector-icons/fonts/Feather.ttf",
+            "node_modules/@expo/vector-icons/fonts/MaterialIcons.ttf",
+            "node_modules/@expo/vector-icons/fonts/Ionicons.ttf"
+          ]
+        }
+      ],
       "expo-web-browser"
     ],
     "experiments": {
