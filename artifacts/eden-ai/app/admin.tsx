@@ -148,9 +148,12 @@ function PapersTab({ C }: { C: any }) {
   const [previewPaper, setPreviewPaper] = useState<any>(null);
   const [regenId, setRegenId] = useState<number | null>(null);
   const [showGenForm, setShowGenForm] = useState(false);
-  const [genForm, setGenForm] = useState({ class: "10", subject: "Physics", paperNumber: 1, isLocked: false });
+  const [genForm, setGenForm] = useState({ class: "10", subject: "Physics", isLocked: false });
+  const [genSelectedPapers, setGenSelectedPapers] = useState<number[]>([1]);
   const [genMsg, setGenMsg] = useState<{ text: string; ok: boolean } | null>(null);
-  const [generatingSingle, setGeneratingSingle] = useState(false);
+  const [generatingBatch, setGeneratingBatch] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{ current: number; total: number; label: string } | null>(null);
+  const [genSolId, setGenSolId] = useState<number | null>(null);
 
   const [form, setForm] = useState<UploadForm>({
     class: "10", subject: "", board: "CBSE", title: "",
@@ -250,24 +253,56 @@ function PapersTab({ C }: { C: any }) {
     } finally { setRegenId(null); }
   }
 
-  async function handleGenerateSingle() {
-    setGeneratingSingle(true);
+  async function handleGenerateBatch() {
+    if (genSelectedPapers.length === 0) {
+      setGenMsg({ text: "Select at least one paper number.", ok: false }); return;
+    }
+    setGeneratingBatch(true);
     setGenMsg(null);
-    try {
-      const res = await adminFetch("/papers/generate-single", {
-        method: "POST",
-        body: JSON.stringify({ class: genForm.class, subject: genForm.subject, paperNumber: genForm.paperNumber }),
-      });
-      // After generation, update lock status if needed
-      if (res.paper && res.paper.id && res.paper.isLocked !== genForm.isLocked) {
-        await adminFetch(`/papers/${res.paper.id}/toggle-lock`, { method: "PATCH" }).catch(() => {});
+    setBatchProgress(null);
+    const sorted = [...genSelectedPapers].sort((a, b) => a - b);
+    let done = 0; let failed = 0;
+    for (let i = 0; i < sorted.length; i++) {
+      const n = sorted[i];
+      setBatchProgress({ current: i + 1, total: sorted.length, label: `Generating Class ${genForm.class} ${genForm.subject} Paper ${n}...` });
+      try {
+        const res = await adminFetch("/papers/generate-single", {
+          method: "POST",
+          body: JSON.stringify({ class: genForm.class, subject: genForm.subject, paperNumber: n }),
+        });
+        // Fix lock if admin changed the default
+        const defaultLocked = n > 5;
+        if (res.paper?.id && genForm.isLocked !== defaultLocked) {
+          await adminFetch(`/papers/${res.paper.id}/toggle-lock`, { method: "PATCH" }).catch(() => {});
+        }
+        done++;
+      } catch {
+        failed++;
       }
-      setGenMsg({ text: `✓ Generated: CBSE Class ${genForm.class} ${genForm.subject} Paper ${genForm.paperNumber}`, ok: true });
+    }
+    setBatchProgress(null);
+    setGenMsg({ text: done > 0 ? `✓ Generated ${done} paper${done > 1 ? "s" : ""}${failed > 0 ? ` · ${failed} failed` : ""}` : `All ${failed} failed — check Gemini API key`, ok: done > 0 });
+    loadPapers();
+    setGeneratingBatch(false);
+  }
+
+  async function doGenerateSolutions(p: any) {
+    const hasSections = Array.isArray(p.sections) && p.sections.length > 0;
+    if (!hasSections) {
+      if (Platform.OS === "web") window.alert("This paper has no questions. Generate or upload questions first.");
+      else Alert.alert("No questions", "This paper has no questions to generate solutions for.");
+      return;
+    }
+    setGenSolId(p.id);
+    try {
+      await adminFetch(`/papers/${p.id}/generate-solutions`, { method: "POST" });
+      setGenMsg({ text: `✓ Solutions generated for: ${p.title}`, ok: true });
       loadPapers();
     } catch (e: any) {
-      setGenMsg({ text: `Failed: ${e.message}`, ok: false });
+      if (Platform.OS === "web") window.alert(`Solutions failed: ${e.message}`);
+      else Alert.alert("Error", `Failed: ${e.message}`);
     } finally {
-      setGeneratingSingle(false);
+      setGenSolId(null);
     }
   }
 
@@ -403,28 +438,6 @@ function PapersTab({ C }: { C: any }) {
               </View>
             </View>
           )}
-
-          {/* Generate All (advanced) */}
-          <Pressable onPress={startGenerateAll} disabled={generating} style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 8, opacity: generating ? 0.5 : 1 }}>
-            {generating ? <ActivityIndicator color="#7C3AED" size="small" /> : <Feather name="layers" size={13} color="#7C3AED" />}
-            <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: "#7C3AED" }}>
-              {generating ? `Generating... ${genProgress?.current ?? 0}/${genProgress?.total ?? 150}` : "Generate All 150 Papers at Once"}
-            </Text>
-          </Pressable>
-
-          {/* Live progress bar for Generate All */}
-          {generating && genProgress && (
-            <View style={{ backgroundColor: C.backgroundSecondary, borderRadius: 12, padding: 12, gap: 8 }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: C.text }}>{genProgress.current}/{genProgress.total}</Text>
-                <Text style={{ fontSize: 12, color: C.textMuted }}>{Math.round((genProgress.current / genProgress.total) * 100)}%</Text>
-              </View>
-              <View style={{ height: 8, backgroundColor: C.border, borderRadius: 4, overflow: "hidden" }}>
-                <View style={{ height: "100%", backgroundColor: "#7C3AED", borderRadius: 4, width: `${(genProgress.current / genProgress.total) * 100}%` as any }} />
-              </View>
-              <Text style={{ fontSize: 11, color: C.textMuted }} numberOfLines={1}>{genProgress.message}</Text>
-            </View>
-          )}
         </View>
 
         {/* ─── Generate AI Paper Form ─────────────────────────────────────── */}
@@ -432,9 +445,11 @@ function PapersTab({ C }: { C: any }) {
           <View style={{ marginHorizontal: 16, marginBottom: 12, backgroundColor: C.surface, borderRadius: 18, borderWidth: 1, borderColor: "#7C3AED40", padding: 16, gap: 14 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <Feather name="zap" size={16} color="#7C3AED" />
-              <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: C.text }}>Generate AI Paper</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: C.text }}>Generate AI Papers</Text>
+                <Text style={{ fontSize: 11, color: C.textMuted, marginTop: 1 }}>Select class, subject, and one or more paper numbers</Text>
+              </View>
             </View>
-            <Text style={{ fontSize: 12, color: C.textMuted, marginTop: -8 }}>Gemini AI generates a full CBSE predicted paper with questions and solutions.</Text>
 
             {/* Class */}
             <View style={{ gap: 8 }}>
@@ -472,40 +487,62 @@ function PapersTab({ C }: { C: any }) {
               </View>
             </View>
 
-            {/* Paper Number */}
+            {/* Paper Numbers — multi-select */}
             <View style={{ gap: 8 }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={s(C).label}>Paper Number</Text>
+                <Text style={s(C).label}>
+                  Paper Numbers <Text style={{ fontFamily: "Inter_400Regular", color: C.textMuted }}>(tap to select/deselect)</Text>
+                </Text>
                 <Text style={{ fontSize: 10, color: C.textMuted }}>1–5 Free · 6–10 Pro</Text>
               </View>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                 {[1,2,3,4,5,6,7,8,9,10].map(n => {
                   const isPro = n > 5;
-                  const isSelected = genForm.paperNumber === n;
+                  const isSelected = genSelectedPapers.includes(n);
                   return (
-                    <Pressable key={n} onPress={() => setGenForm(f => ({ ...f, paperNumber: n, isLocked: isPro }))}
+                    <Pressable
+                      key={n}
+                      onPress={() => setGenSelectedPapers(prev =>
+                        prev.includes(n) ? prev.filter(x => x !== n) : [...prev, n]
+                      )}
                       style={{
-                        width: 46, height: 46, borderRadius: 12, alignItems: "center", justifyContent: "center",
+                        width: 50, height: 54, borderRadius: 12, alignItems: "center", justifyContent: "center",
                         backgroundColor: isSelected ? "#7C3AED" : isPro ? "#FFF8EC" : C.backgroundSecondary,
-                        borderWidth: 1.5, borderColor: isSelected ? "#7C3AED" : isPro ? "#F59E0B50" : C.border,
-                      }}>
-                      <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: isSelected ? "#fff" : isPro ? "#D97706" : C.text }}>
+                        borderWidth: isSelected ? 2 : 1.5,
+                        borderColor: isSelected ? "#7C3AED" : isPro ? "#F59E0B50" : C.border,
+                      }}
+                    >
+                      {isSelected && (
+                        <Feather name="check" size={9} color="#fff" style={{ position: "absolute", top: 5, right: 5 }} />
+                      )}
+                      <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: isSelected ? "#fff" : isPro ? "#D97706" : C.text }}>
                         {n}
                       </Text>
-                      {isPro && !isSelected && <Text style={{ fontSize: 7, color: "#D97706", marginTop: 1 }}>PRO</Text>}
+                      {isPro && !isSelected && <Text style={{ fontSize: 7, color: "#D97706", marginTop: 2 }}>PRO</Text>}
+                      {isSelected && <Text style={{ fontSize: 7, color: "#fff", marginTop: 2, opacity: 0.8 }}>✓</Text>}
                     </Pressable>
                   );
                 })}
+              </View>
+              {/* Quick select buttons */}
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <Pressable onPress={() => setGenSelectedPapers([1,2,3,4,5])} style={{ paddingHorizontal: 10, paddingVertical: 5, backgroundColor: "#F0FDF4", borderRadius: 8, borderWidth: 1, borderColor: "#22C55E30" }}>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#16A34A" }}>Select Free (1–5)</Text>
+                </Pressable>
+                <Pressable onPress={() => setGenSelectedPapers([6,7,8,9,10])} style={{ paddingHorizontal: 10, paddingVertical: 5, backgroundColor: "#FFF8EC", borderRadius: 8, borderWidth: 1, borderColor: "#F59E0B40" }}>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#D97706" }}>Select Pro (6–10)</Text>
+                </Pressable>
+                <Pressable onPress={() => setGenSelectedPapers([])} style={{ paddingHorizontal: 10, paddingVertical: 5, backgroundColor: C.backgroundSecondary, borderRadius: 8 }}>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: C.textMuted }}>Clear</Text>
+                </Pressable>
               </View>
             </View>
 
             {/* Lock toggle */}
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: C.backgroundSecondary, borderRadius: 12, padding: 12 }}>
-              <View>
-                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: C.text }}>🔒 Lock for Pro Students</Text>
-                <Text style={{ fontSize: 11, color: C.textMuted, marginTop: 2 }}>
-                  {genForm.paperNumber > 5 ? "Paper 6–10 are Pro by default" : "Optional — Paper 1–5 are free by default"}
-                </Text>
+              <View style={{ flex: 1, marginRight: 12 }}>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: C.text }}>🔒 Override Lock Setting</Text>
+                <Text style={{ fontSize: 11, color: C.textMuted, marginTop: 2 }}>Default: Papers 1–5 are free, 6–10 are Pro</Text>
               </View>
               <Switch
                 value={genForm.isLocked}
@@ -514,6 +551,24 @@ function PapersTab({ C }: { C: any }) {
                 thumbColor="#fff"
               />
             </View>
+
+            {/* Batch progress */}
+            {batchProgress && (
+              <View style={{ backgroundColor: "#F3E8FF", borderRadius: 12, padding: 12, gap: 6, borderWidth: 1, borderColor: "#7C3AED30" }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                  <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#7C3AED" }}>
+                    Paper {batchProgress.current} of {batchProgress.total}
+                  </Text>
+                  <Text style={{ fontSize: 12, color: "#7C3AED80" }}>
+                    {Math.round((batchProgress.current / batchProgress.total) * 100)}%
+                  </Text>
+                </View>
+                <View style={{ height: 6, backgroundColor: "#7C3AED20", borderRadius: 3, overflow: "hidden" }}>
+                  <View style={{ height: "100%", backgroundColor: "#7C3AED", borderRadius: 3, width: `${(batchProgress.current / batchProgress.total) * 100}%` as any }} />
+                </View>
+                <Text style={{ fontSize: 11, color: "#7C3AED", fontFamily: "Inter_500Medium" }} numberOfLines={1}>{batchProgress.label}</Text>
+              </View>
+            )}
 
             {/* Result message */}
             {genMsg && (
@@ -525,19 +580,25 @@ function PapersTab({ C }: { C: any }) {
 
             {/* Generate button */}
             <Pressable
-              onPress={handleGenerateSingle}
-              disabled={generatingSingle}
+              onPress={handleGenerateBatch}
+              disabled={generatingBatch || genSelectedPapers.length === 0}
               style={({ pressed }) => ({
-                backgroundColor: "#7C3AED", borderRadius: 14, height: 52, alignItems: "center",
+                backgroundColor: genSelectedPapers.length === 0 ? C.backgroundSecondary : "#7C3AED",
+                borderRadius: 14, height: 52, alignItems: "center",
                 justifyContent: "center", flexDirection: "row", gap: 10,
-                opacity: (pressed || generatingSingle) ? 0.7 : 1,
+                opacity: (pressed || generatingBatch) ? 0.7 : 1,
               })}
             >
-              {generatingSingle ? <ActivityIndicator color="#fff" size="small" /> : <Feather name="zap" size={18} color="#fff" />}
-              <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" }}>
-                {generatingSingle
-                  ? "Generating with Gemini..."
-                  : `Generate Class ${genForm.class} ${genForm.subject} Paper ${genForm.paperNumber}`}
+              {generatingBatch
+                ? <ActivityIndicator color="#fff" size="small" />
+                : <Feather name="zap" size={18} color={genSelectedPapers.length === 0 ? C.textMuted : "#fff"} />
+              }
+              <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: genSelectedPapers.length === 0 ? C.textMuted : "#fff" }}>
+                {generatingBatch
+                  ? "Generating..."
+                  : genSelectedPapers.length === 0
+                    ? "Select papers above"
+                    : `Generate ${genSelectedPapers.length} Paper${genSelectedPapers.length > 1 ? "s" : ""} — Class ${genForm.class} ${genForm.subject}`}
               </Text>
             </Pressable>
           </View>
@@ -695,16 +756,26 @@ function PapersTab({ C }: { C: any }) {
                     </View>
                   </View>
 
-                  {/* Bottom row: Preview + Regen */}
-                  <View style={{ flexDirection: "row", gap: 8, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.borderLight }}>
-                    <Pressable onPress={() => setPreviewPaper(p)} style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: C.backgroundSecondary, borderRadius: 8, paddingVertical: 7 }}>
-                      <Feather name="eye" size={13} color={C.textMuted} />
-                      <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: C.textMuted }}>Preview</Text>
+                  {/* Bottom row: Preview + Solutions + Regen */}
+                  <View style={{ flexDirection: "row", gap: 6, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.borderLight }}>
+                    <Pressable onPress={() => setPreviewPaper(p)} style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, backgroundColor: C.backgroundSecondary, borderRadius: 8, paddingVertical: 7 }}>
+                      <Feather name="eye" size={12} color={C.textMuted} />
+                      <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: C.textMuted }}>Preview</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => doGenerateSolutions(p)}
+                      disabled={genSolId === p.id}
+                      style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, backgroundColor: "#EFF6FF", borderRadius: 8, paddingVertical: 7, opacity: genSolId === p.id ? 0.6 : 1 }}
+                    >
+                      {genSolId === p.id ? <ActivityIndicator size="small" color="#2563EB" /> : <Feather name="book-open" size={12} color="#2563EB" />}
+                      <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: "#2563EB" }}>
+                        {genSolId === p.id ? "..." : "Solutions"}
+                      </Text>
                     </Pressable>
                     {p.generatedBy && (
-                      <Pressable onPress={() => doRegenerate(p)} disabled={isRegening} style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "#F3E8FF", borderRadius: 8, paddingVertical: 7, opacity: isRegening ? 0.6 : 1 }}>
-                        {isRegening ? <ActivityIndicator size="small" color="#7C3AED" /> : <Feather name="refresh-cw" size={13} color="#7C3AED" />}
-                        <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: "#7C3AED" }}>{isRegening ? "Regenerating..." : "Regenerate"}</Text>
+                      <Pressable onPress={() => doRegenerate(p)} disabled={isRegening} style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, backgroundColor: "#F3E8FF", borderRadius: 8, paddingVertical: 7, opacity: isRegening ? 0.6 : 1 }}>
+                        {isRegening ? <ActivityIndicator size="small" color="#7C3AED" /> : <Feather name="refresh-cw" size={12} color="#7C3AED" />}
+                        <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: "#7C3AED" }}>{isRegening ? "..." : "Regen"}</Text>
                       </Pressable>
                     )}
                   </View>

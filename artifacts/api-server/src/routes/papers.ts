@@ -674,6 +674,84 @@ adminRouter.post("/papers/generate-single", requireAdmin, async (req, res) => {
   }
 });
 
+// POST /api/admin/papers/:id/generate-solutions — Gemini step-by-step solutions
+adminRouter.post("/papers/:id/generate-solutions", requireAdmin, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) return res.status(400).json({ error: "Invalid paper id" });
+    const [paper] = await db.select().from(examPapersTable).where(eq(examPapersTable.id, id));
+    if (!paper) return res.status(404).json({ error: "Paper not found" });
+
+    const sections: any[] = Array.isArray(paper.sections) ? paper.sections as any[] : [];
+    if (sections.length === 0) return res.status(400).json({ error: "Paper has no questions" });
+
+    // Build a flat list of questions with context
+    const allQuestions: any[] = [];
+    for (const sec of sections) {
+      for (const q of (sec.questions ?? [])) {
+        allQuestions.push({ ...q, sectionName: sec.name });
+      }
+    }
+    if (allQuestions.length === 0) return res.status(400).json({ error: "No questions found in paper" });
+
+    const questionBlock = allQuestions.slice(0, 60).map(q =>
+      `Q${q.qNo} (${q.marks}m, ${q.type}): ${q.question}${Array.isArray(q.options) && q.options.length ? "\nOptions: " + q.options.join(" | ") : ""}`
+    ).join("\n\n");
+
+    const prompt = `You are an expert CBSE ${paper.subject} teacher for Class ${paper.class}.
+Generate detailed step-by-step solutions for every question in this exam paper.
+
+Return ONLY valid JSON, no markdown:
+{
+  "solutions": [
+    {
+      "qNo": 1,
+      "correctAnswer": "Answer text or option letter",
+      "solution": "Full step-by-step solution with explanation",
+      "keyPoints": ["Key concept 1", "Key concept 2"],
+      "marksBreakdown": "1 mark for correct answer / Step 1: 1m, Step 2: 2m"
+    }
+  ]
+}
+
+QUESTIONS:
+${questionBlock}`;
+
+    const body = {
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.3, maxOutputTokens: 8192 },
+    };
+
+    const resp = await fetch(`${GEMINI_URL}?key=${GEMINI_API_KEY}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+    if (!resp.ok) {
+      const err = await resp.text();
+      console.error("[Gemini:solutions] Error:", err.slice(0, 200));
+      return res.status(502).json({ error: "Gemini API error" });
+    }
+
+    const data: any = await resp.json();
+    let raw = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    raw = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim();
+    const parsed = JSON.parse(raw);
+    const solutions = Array.isArray(parsed.solutions) ? parsed.solutions : [];
+
+    const [updated] = await db.update(examPapersTable)
+      .set({ solutions, generatedBy: "gemini-2.0-flash" })
+      .where(eq(examPapersTable.id, id))
+      .returning();
+
+    return res.json({ success: true, solutionCount: solutions.length, paper: updated });
+  } catch (e) {
+    console.error("[generate-solutions]", e);
+    return res.status(500).json({ error: "Failed to generate solutions" });
+  }
+});
+
 // GET /api/admin/papers/:id/preview — full paper with sections + solutions
 adminRouter.get("/papers/:id/preview", requireAdmin, async (req, res) => {
   try {
