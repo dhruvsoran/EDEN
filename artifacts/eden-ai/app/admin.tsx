@@ -147,6 +147,10 @@ function PapersTab({ C }: { C: any }) {
   const [genProgress, setGenProgress] = useState<{ current: number; total: number; message: string } | null>(null);
   const [previewPaper, setPreviewPaper] = useState<any>(null);
   const [regenId, setRegenId] = useState<number | null>(null);
+  const [showGenForm, setShowGenForm] = useState(false);
+  const [genForm, setGenForm] = useState({ class: "10", subject: "Physics", paperNumber: 1, isLocked: false });
+  const [genMsg, setGenMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const [generatingSingle, setGeneratingSingle] = useState(false);
 
   const [form, setForm] = useState<UploadForm>({
     class: "10", subject: "", board: "CBSE", title: "",
@@ -246,6 +250,27 @@ function PapersTab({ C }: { C: any }) {
     } finally { setRegenId(null); }
   }
 
+  async function handleGenerateSingle() {
+    setGeneratingSingle(true);
+    setGenMsg(null);
+    try {
+      const res = await adminFetch("/papers/generate-single", {
+        method: "POST",
+        body: JSON.stringify({ class: genForm.class, subject: genForm.subject, paperNumber: genForm.paperNumber }),
+      });
+      // After generation, update lock status if needed
+      if (res.paper && res.paper.id && res.paper.isLocked !== genForm.isLocked) {
+        await adminFetch(`/papers/${res.paper.id}/toggle-lock`, { method: "PATCH" }).catch(() => {});
+      }
+      setGenMsg({ text: `✓ Generated: CBSE Class ${genForm.class} ${genForm.subject} Paper ${genForm.paperNumber}`, ok: true });
+      loadPapers();
+    } catch (e: any) {
+      setGenMsg({ text: `Failed: ${e.message}`, ok: false });
+    } finally {
+      setGeneratingSingle(false);
+    }
+  }
+
   async function startGenerateAll() {
     const confirm = Platform.OS === "web"
       ? window.confirm("Generate 150 AI papers using Gemini? This will take ~10 minutes. Already-done papers will be skipped.")
@@ -331,42 +356,38 @@ function PapersTab({ C }: { C: any }) {
       >
         {/* Action buttons */}
         <View style={{ padding: 16, paddingBottom: 8, gap: 10 }}>
-          {/* Generate All button */}
+          {/* Primary: Generate AI Paper */}
           <Pressable
-            onPress={startGenerateAll}
-            disabled={generating}
+            onPress={() => { setShowGenForm(!showGenForm); setShowForm(false); setGenMsg(null); }}
             style={({ pressed }) => ({
-              backgroundColor: generating ? "#7C3AED" + "80" : "#7C3AED",
+              backgroundColor: showGenForm ? C.backgroundSecondary : "#7C3AED",
               borderRadius: 14, height: 48, alignItems: "center", justifyContent: "center",
               flexDirection: "row", gap: 8, opacity: pressed ? 0.8 : 1,
             })}
           >
-            {generating ? <ActivityIndicator color="#fff" size="small" /> : <Feather name="zap" size={16} color="#fff" />}
-            <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" }}>
-              {generating ? "Generating..." : "Generate All 150 AI Papers"}
+            <Feather name={showGenForm ? "x" : "zap"} size={16} color={showGenForm ? C.textMuted : "#fff"} />
+            <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: showGenForm ? C.textMuted : "#fff" }}>
+              {showGenForm ? "Cancel Generate" : "Generate AI Paper"}
             </Text>
           </Pressable>
 
-          {/* Live progress bar */}
-          {generating && genProgress && (
-            <View style={{ backgroundColor: C.backgroundSecondary, borderRadius: 12, padding: 12, gap: 8 }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: C.text }}>
-                  {genProgress.current}/{genProgress.total}
-                </Text>
-                <Text style={{ fontSize: 12, color: C.textMuted }}>
-                  {Math.round((genProgress.current / genProgress.total) * 100)}%
-                </Text>
-              </View>
-              <View style={{ height: 8, backgroundColor: C.border, borderRadius: 4, overflow: "hidden" }}>
-                <View style={{ height: "100%", backgroundColor: "#7C3AED", borderRadius: 4, width: `${(genProgress.current / genProgress.total) * 100}%` as any }} />
-              </View>
-              <Text style={{ fontSize: 11, color: C.textMuted }} numberOfLines={1}>{genProgress.message}</Text>
-            </View>
-          )}
+          {/* Secondary: Upload PDF Paper */}
+          <Pressable
+            onPress={() => { setShowForm(!showForm); setShowGenForm(false); setUploadMsg(null); }}
+            style={({ pressed }) => ({
+              backgroundColor: showForm ? C.backgroundSecondary : C.tint,
+              borderRadius: 14, height: 44, alignItems: "center", justifyContent: "center",
+              flexDirection: "row", gap: 8, opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <Feather name={showForm ? "x" : "upload"} size={15} color={showForm ? C.textMuted : "#fff"} />
+            <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: showForm ? C.textMuted : "#fff" }}>
+              {showForm ? "Cancel Upload" : "Upload PDF Paper"}
+            </Text>
+          </Pressable>
 
           {/* Generation status summary */}
-          {genStatus && !generating && (
+          {genStatus && (
             <View style={{ flexDirection: "row", gap: 8 }}>
               <View style={{ flex: 1, backgroundColor: "#F0FDF4", borderRadius: 10, padding: 10, alignItems: "center" }}>
                 <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: "#16A34A" }}>{genStatus.done}</Text>
@@ -383,21 +404,144 @@ function PapersTab({ C }: { C: any }) {
             </View>
           )}
 
-          {/* Upload button */}
-          <Pressable
-            onPress={() => { setShowForm(!showForm); setUploadMsg(null); }}
-            style={({ pressed }) => ({
-              backgroundColor: showForm ? C.backgroundSecondary : C.tint,
-              borderRadius: 14, height: 44, alignItems: "center", justifyContent: "center",
-              flexDirection: "row", gap: 8, opacity: pressed ? 0.8 : 1,
-            })}
-          >
-            <Feather name={showForm ? "x" : "upload"} size={15} color={showForm ? C.textMuted : "#fff"} />
-            <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: showForm ? C.textMuted : "#fff" }}>
-              {showForm ? "Cancel Upload" : "Upload PDF Paper"}
+          {/* Generate All (advanced) */}
+          <Pressable onPress={startGenerateAll} disabled={generating} style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 8, opacity: generating ? 0.5 : 1 }}>
+            {generating ? <ActivityIndicator color="#7C3AED" size="small" /> : <Feather name="layers" size={13} color="#7C3AED" />}
+            <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: "#7C3AED" }}>
+              {generating ? `Generating... ${genProgress?.current ?? 0}/${genProgress?.total ?? 150}` : "Generate All 150 Papers at Once"}
             </Text>
           </Pressable>
+
+          {/* Live progress bar for Generate All */}
+          {generating && genProgress && (
+            <View style={{ backgroundColor: C.backgroundSecondary, borderRadius: 12, padding: 12, gap: 8 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: C.text }}>{genProgress.current}/{genProgress.total}</Text>
+                <Text style={{ fontSize: 12, color: C.textMuted }}>{Math.round((genProgress.current / genProgress.total) * 100)}%</Text>
+              </View>
+              <View style={{ height: 8, backgroundColor: C.border, borderRadius: 4, overflow: "hidden" }}>
+                <View style={{ height: "100%", backgroundColor: "#7C3AED", borderRadius: 4, width: `${(genProgress.current / genProgress.total) * 100}%` as any }} />
+              </View>
+              <Text style={{ fontSize: 11, color: C.textMuted }} numberOfLines={1}>{genProgress.message}</Text>
+            </View>
+          )}
         </View>
+
+        {/* ─── Generate AI Paper Form ─────────────────────────────────────── */}
+        {showGenForm && (
+          <View style={{ marginHorizontal: 16, marginBottom: 12, backgroundColor: C.surface, borderRadius: 18, borderWidth: 1, borderColor: "#7C3AED40", padding: 16, gap: 14 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Feather name="zap" size={16} color="#7C3AED" />
+              <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: C.text }}>Generate AI Paper</Text>
+            </View>
+            <Text style={{ fontSize: 12, color: C.textMuted, marginTop: -8 }}>Gemini AI generates a full CBSE predicted paper with questions and solutions.</Text>
+
+            {/* Class */}
+            <View style={{ gap: 8 }}>
+              <Text style={s(C).label}>Class</Text>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                {CLASSES.map(cls => (
+                  <Pressable key={cls} onPress={() => setGenForm(f => ({ ...f, class: cls }))}
+                    style={{ flex: 1, paddingVertical: 10, borderRadius: 12, alignItems: "center",
+                      backgroundColor: genForm.class === cls ? "#7C3AED" : C.backgroundSecondary,
+                      borderWidth: 1.5, borderColor: genForm.class === cls ? "#7C3AED" : C.border }}>
+                    <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: genForm.class === cls ? "#fff" : C.textMuted }}>
+                      Class {cls}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
+            {/* Subject */}
+            <View style={{ gap: 8 }}>
+              <Text style={s(C).label}>Subject</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {["Physics", "Chemistry", "Maths", "Biology", "English"].map(sub => (
+                  <Pressable key={sub} onPress={() => setGenForm(f => ({ ...f, subject: sub }))}
+                    style={{
+                      paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10,
+                      backgroundColor: genForm.subject === sub ? "#7C3AED" : C.backgroundSecondary,
+                      borderWidth: 1, borderColor: genForm.subject === sub ? "#7C3AED" : C.border,
+                    }}>
+                    <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: genForm.subject === sub ? "#fff" : C.textMuted }}>
+                      {sub}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
+            {/* Paper Number */}
+            <View style={{ gap: 8 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                <Text style={s(C).label}>Paper Number</Text>
+                <Text style={{ fontSize: 10, color: C.textMuted }}>1–5 Free · 6–10 Pro</Text>
+              </View>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {[1,2,3,4,5,6,7,8,9,10].map(n => {
+                  const isPro = n > 5;
+                  const isSelected = genForm.paperNumber === n;
+                  return (
+                    <Pressable key={n} onPress={() => setGenForm(f => ({ ...f, paperNumber: n, isLocked: isPro }))}
+                      style={{
+                        width: 46, height: 46, borderRadius: 12, alignItems: "center", justifyContent: "center",
+                        backgroundColor: isSelected ? "#7C3AED" : isPro ? "#FFF8EC" : C.backgroundSecondary,
+                        borderWidth: 1.5, borderColor: isSelected ? "#7C3AED" : isPro ? "#F59E0B50" : C.border,
+                      }}>
+                      <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: isSelected ? "#fff" : isPro ? "#D97706" : C.text }}>
+                        {n}
+                      </Text>
+                      {isPro && !isSelected && <Text style={{ fontSize: 7, color: "#D97706", marginTop: 1 }}>PRO</Text>}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Lock toggle */}
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: C.backgroundSecondary, borderRadius: 12, padding: 12 }}>
+              <View>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: C.text }}>🔒 Lock for Pro Students</Text>
+                <Text style={{ fontSize: 11, color: C.textMuted, marginTop: 2 }}>
+                  {genForm.paperNumber > 5 ? "Paper 6–10 are Pro by default" : "Optional — Paper 1–5 are free by default"}
+                </Text>
+              </View>
+              <Switch
+                value={genForm.isLocked}
+                onValueChange={v => setGenForm(f => ({ ...f, isLocked: v }))}
+                trackColor={{ false: C.border, true: "#7C3AED" }}
+                thumbColor="#fff"
+              />
+            </View>
+
+            {/* Result message */}
+            {genMsg && (
+              <View style={{ flexDirection: "row", gap: 8, backgroundColor: genMsg.ok ? "#F0FDF4" : "#FEF2F2", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: genMsg.ok ? "#16A34A40" : "#FECACA" }}>
+                <Feather name={genMsg.ok ? "check-circle" : "alert-circle"} size={15} color={genMsg.ok ? "#16A34A" : "#DC2626"} style={{ marginTop: 1 }} />
+                <Text style={{ flex: 1, fontSize: 12, fontFamily: "Inter_500Medium", color: genMsg.ok ? "#16A34A" : "#DC2626" }}>{genMsg.text}</Text>
+              </View>
+            )}
+
+            {/* Generate button */}
+            <Pressable
+              onPress={handleGenerateSingle}
+              disabled={generatingSingle}
+              style={({ pressed }) => ({
+                backgroundColor: "#7C3AED", borderRadius: 14, height: 52, alignItems: "center",
+                justifyContent: "center", flexDirection: "row", gap: 10,
+                opacity: (pressed || generatingSingle) ? 0.7 : 1,
+              })}
+            >
+              {generatingSingle ? <ActivityIndicator color="#fff" size="small" /> : <Feather name="zap" size={18} color="#fff" />}
+              <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" }}>
+                {generatingSingle
+                  ? "Generating with Gemini..."
+                  : `Generate Class ${genForm.class} ${genForm.subject} Paper ${genForm.paperNumber}`}
+              </Text>
+            </Pressable>
+          </View>
+        )}
 
         {/* Upload Form */}
         {showForm && (

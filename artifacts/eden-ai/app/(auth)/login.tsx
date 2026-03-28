@@ -60,7 +60,7 @@ export default function LoginScreen() {
       contentContainerStyle={{ paddingHorizontal: 24, paddingTop: topPad + 16, paddingBottom: botPad + 24, flexGrow: 1 }}
       bottomOffset={60}
     >
-      <Pressable onPress={() => router.back()} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", marginLeft: -8 }}>
+      <Pressable onPress={() => router.canGoBack() ? router.back() : router.replace("/(auth)/welcome" as any)} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", marginLeft: -8 }}>
         <Feather name="arrow-left" size={22} color={C.text} />
       </Pressable>
 

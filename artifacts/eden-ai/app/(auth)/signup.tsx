@@ -177,7 +177,7 @@ export default function SignupScreen() {
       contentContainerStyle={{ paddingHorizontal: 24, paddingTop: topPad + 16, paddingBottom: botPad + 32, flexGrow: 1 }}
       bottomOffset={80}
     >
-      <Pressable onPress={() => router.back()} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", marginLeft: -8 }}>
+      <Pressable onPress={() => router.canGoBack() ? router.back() : router.replace("/(auth)/welcome" as any)} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", marginLeft: -8 }}>
         <Feather name="arrow-left" size={22} color={C.text} />
       </Pressable>
 
