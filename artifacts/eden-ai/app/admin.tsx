@@ -262,26 +262,59 @@ function PapersTab({ C }: { C: any }) {
     setBatchProgress(null);
     const sorted = [...genSelectedPapers].sort((a, b) => a - b);
     let done = 0; let failed = 0;
-    for (let i = 0; i < sorted.length; i++) {
-      const n = sorted[i];
-      setBatchProgress({ current: i + 1, total: sorted.length, label: `Generating Class ${genForm.class} ${genForm.subject} Paper ${n}...` });
-      try {
-        const res = await adminFetch("/papers/generate-single", {
-          method: "POST",
-          body: JSON.stringify({ class: genForm.class, subject: genForm.subject, paperNumber: n }),
-        });
-        // Fix lock if admin changed the default
-        const defaultLocked = n > 5;
-        if (res.paper?.id && genForm.isLocked !== defaultLocked) {
-          await adminFetch(`/papers/${res.paper.id}/toggle-lock`, { method: "PATCH" }).catch(() => {});
+
+    try {
+      const base = getApiUrl();
+      const res = await fetch(`${base}api/admin/papers/generate-all`, {
+        method: "POST",
+        headers: { "x-admin-phone": ADMIN_PHONE, "Content-Type": "application/json" },
+        body: JSON.stringify({ class: genForm.class, subject: genForm.subject, papers: sorted }),
+      });
+
+      if (!res.body) throw new Error("No stream");
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      let papersDone = 0;
+
+      while (true) {
+        const { done: streamDone, value } = await reader.read();
+        if (streamDone) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const evt = JSON.parse(line.slice(6));
+            if (evt.type === "generating") {
+              setBatchProgress({ current: papersDone + 1, total: sorted.length, label: evt.message ?? `Generating Paper ${evt.current}...` });
+            } else if (evt.type === "done_paper") {
+              papersDone++;
+              done++;
+              setBatchProgress({ current: papersDone, total: sorted.length, label: `✓ ${evt.title}` });
+            } else if (evt.type === "failed_paper") {
+              papersDone++;
+              failed++;
+              setBatchProgress({ current: papersDone, total: sorted.length, label: `✗ ${evt.message}` });
+            } else if (evt.done) {
+              loadPapers();
+            }
+          } catch {}
         }
-        done++;
-      } catch {
-        failed++;
       }
+    } catch (e: any) {
+      setGenMsg({ text: `Connection error: ${e.message}`, ok: false });
     }
+
     setBatchProgress(null);
-    setGenMsg({ text: done > 0 ? `✓ Generated ${done} paper${done > 1 ? "s" : ""}${failed > 0 ? ` · ${failed} failed` : ""}` : `All ${failed} failed — check Gemini API key`, ok: done > 0 });
+    const totalAttempted = done + failed;
+    setGenMsg({
+      text: done > 0
+        ? `✓ Generated ${done} of ${totalAttempted} paper${totalAttempted > 1 ? "s" : ""}${failed > 0 ? ` (${failed} failed)` : ""}`
+        : `All ${failed} paper${failed > 1 ? "s" : ""} failed — check logs`,
+      ok: done > 0
+    });
     loadPapers();
     setGeneratingBatch(false);
   }

@@ -5,8 +5,8 @@ import {
   Inter_700Bold,
 } from "@expo-google-fonts/inter";
 import { Feather } from "@expo/vector-icons";
-import * as Font from "expo-font";
 import { useFonts } from "expo-font";
+import { Platform } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -41,16 +41,8 @@ export default function RootLayout() {
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
-    ...Feather.font,
+    ...(Platform.OS === "web" ? Feather.font : { Feather: require("../assets/fonts/Feather.ttf") }),
   });
-
-  // Extra safety net: explicitly load icon fonts asynchronously
-  // so Android doesn't render placeholder boxes if useFonts races
-  useEffect(() => {
-    Font.loadAsync({
-      ...Feather.font,
-    }).catch(() => {});
-  }, []);
 
   useEffect(() => {
     if (fontsLoaded || fontError) {

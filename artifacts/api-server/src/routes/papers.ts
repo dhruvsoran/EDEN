@@ -12,6 +12,8 @@ import {
 } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
+import { ai } from "@workspace/integrations-gemini-ai";
+import { batchProcessWithSSE } from "@workspace/integrations-gemini-ai/batch";
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
@@ -506,123 +508,175 @@ adminRouter.patch("/papers/:id/toggle-lock", requireAdmin, async (req, res) => {
 
 // ─── GEMINI PAPER GENERATION ──────────────────────────────────────────────────
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY ?? "";
-const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent";
 const GEN_CLASSES = ["10", "11", "12"];
 const GEN_SUBJECTS = ["Physics", "Chemistry", "Maths", "Biology", "English"];
+const GEMINI_MODEL = "gemini-2.5-flash";
 
-async function generateWithGemini(cls: string, subject: string, paperNumber: number): Promise<{ sections: any[]; solutions: any[] } | null> {
-  const marksStr = cls === "11"
-    ? "Section A 10×1m, B 5×2m, C 5×4m, D 2×5m. 60 marks 2.5hrs."
-    : "Section A 20×1m, B 5×2m, C 6×3m, D 3×5m, E 3×4m. 80 marks 3hrs.";
-  const prompt = `Generate CBSE Class ${cls} ${subject} Predicted Paper ${paperNumber} based on 2014-2024 PYQs.
-Class ${cls}: ${marksStr}
-Return ONLY valid JSON no markdown:
-{ "sections":[{ "name": "string", "totalMarks": 0, "questions":[{ "qNo": 1, "type": "mcq|short|long", "question": "string", "options": ["a","b","c","d"], "correctAnswer": "string", "marks": 1, "topic": "string", "chapter": "string" }] }], "solutions":[{ "qNo": 1, "solution": "string", "keyPoints": ["string"], "marksBreakdown": "string" }] }`;
+function buildPaperPrompt(cls: string, subject: string, paperNumber: number): string {
+  const isClass11 = cls === "11";
+  const sections = isClass11
+    ? [
+        { name: "Section A", count: 10, marks: 1, type: "mcq", desc: "MCQ — 4 options each" },
+        { name: "Section B", count: 5, marks: 2, type: "short", desc: "Very Short Answer" },
+        { name: "Section C", count: 5, marks: 4, type: "long", desc: "Short Answer" },
+        { name: "Section D", count: 2, marks: 5, type: "long", desc: "Long Answer" },
+      ]
+    : [
+        { name: "Section A", count: 20, marks: 1, type: "mcq", desc: "MCQ — 4 options each" },
+        { name: "Section B", count: 5, marks: 2, type: "short", desc: "Very Short Answer" },
+        { name: "Section C", count: 6, marks: 3, type: "long", desc: "Short Answer" },
+        { name: "Section D", count: 3, marks: 5, type: "long", desc: "Long Answer" },
+        { name: "Section E", count: 3, marks: 4, type: "long", desc: "Case-Based Questions" },
+      ];
 
-  const body = {
-    contents: [{ parts: [{ text: prompt }] }],
-    generationConfig: { temperature: 0.7, maxOutputTokens: 8192 },
-  };
+  const structureDesc = sections.map(s => `- ${s.name}: ${s.count} × ${s.marks}m (${s.desc})`).join("\n");
+  const totalMarks = sections.reduce((a, s) => a + s.count * s.marks, 0);
 
-  try {
-    const resp = await fetch(`${GEMINI_URL}?key=${GEMINI_API_KEY}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (!resp.ok) {
-      const err = await resp.text();
-      console.error(`[Gemini] Error ${resp.status}:`, err.slice(0, 200));
-      return null;
+  return `You are an expert CBSE ${subject} teacher. Generate ONLY the questions for CBSE Class ${cls} ${subject} Predicted Paper ${paperNumber} based on 2014-2024 PYQ patterns.
+
+PAPER STRUCTURE (${totalMarks} marks total):
+${structureDesc}
+
+RULES:
+- Vary chapters across the paper (cover the full syllabus)
+- MCQ must have 4 options and one correctAnswer
+- Questions must be unique compared to standard textbook exercises
+- Paper ${paperNumber}: Make questions different from typical Paper 1 patterns
+
+Return ONLY valid JSON (no markdown, no code fences):
+{
+  "sections": [
+    {
+      "name": "Section A",
+      "totalMarks": ${sections[0].count * sections[0].marks},
+      "questions": [
+        {
+          "qNo": 1,
+          "type": "mcq",
+          "question": "Question text",
+          "options": ["(a) Option A", "(b) Option B", "(c) Option C", "(d) Option D"],
+          "correctAnswer": "(a) Option A",
+          "marks": 1,
+          "topic": "Topic",
+          "chapter": "Chapter"
+        }
+      ]
     }
-    const data: any = await resp.json();
-    let raw = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-    // Strip markdown code fences
-    raw = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim();
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed.sections)) return null;
-    return { sections: parsed.sections, solutions: parsed.solutions ?? [] };
-  } catch (e) {
-    console.error("[Gemini] Parse error:", e);
-    return null;
-  }
+  ]
 }
 
-// POST /api/admin/papers/generate-all  — SSE streaming
+Generate ALL ${sections.reduce((a, s) => a + s.count, 0)} questions across all ${sections.length} sections. For non-MCQ questions, omit the options field and set correctAnswer to the brief expected answer.`;
+}
+
+async function runGeminiGeneration(cls: string, subject: string, paperNumber: number): Promise<{ sections: any[]; solutions: any[] }> {
+  const prompt = buildPaperPrompt(cls, subject, paperNumber);
+  const response = await ai.models.generateContent({
+    model: GEMINI_MODEL,
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    config: {
+      temperature: 0.7,
+      maxOutputTokens: 8192,
+      responseMimeType: "application/json",
+      thinkingConfig: { thinkingBudget: 0 },
+    },
+  });
+
+  let raw = response.text ?? "";
+  raw = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim();
+
+  const parsed = JSON.parse(raw);
+  if (!Array.isArray(parsed.sections) || parsed.sections.length === 0) {
+    throw new Error("Invalid paper structure: missing sections array");
+  }
+  return { sections: parsed.sections, solutions: [] };
+}
+
+// POST /api/admin/papers/generate-all  — SSE streaming with batch utilities
 adminRouter.post("/papers/generate-all", requireAdmin, async (req, res) => {
-  const TOTAL = GEN_CLASSES.length * GEN_SUBJECTS.length * 10; // 150
+  const { class: cls, subject, papers } = req.body;
+
+  if (!cls || !subject || !Array.isArray(papers) || papers.length === 0) {
+    return res.status(400).json({ error: "class, subject, and papers[] required" });
+  }
 
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
 
-  const send = (obj: object) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
+  const send = (obj: object) => {
+    try { res.write(`data: ${JSON.stringify(obj)}\n\n`); } catch {}
+  };
 
-  let current = 0;
-  for (const cls of GEN_CLASSES) {
-    for (const subject of GEN_SUBJECTS) {
-      for (let n = 1; n <= 10; n++) {
-        current++;
-        const isLocked = n > 5;
-        const title = `CBSE Class ${cls} ${subject} Predicted Paper ${n}`;
+  const totalMarks = cls === "11" ? 60 : 80;
+  const duration = cls === "11" ? 150 : 180;
 
-        // Skip already done
-        const existing = await db.select().from(examPapersTable)
-          .where(sql`${examPapersTable.class} = ${cls} AND ${examPapersTable.subject} = ${subject} AND ${examPapersTable.paperNumber} = ${n}`)
-          .limit(1);
-        if (existing[0]?.generationStatus === "done") {
-          send({ current, total: TOTAL, message: `Skipped: ${title}` });
-          continue;
-        }
+  type PaperJob = { n: number; paperId: number; title: string };
 
-        const totalMarks = cls === "11" ? 60 : 80;
-        const duration = cls === "11" ? 150 : 180;
+  const jobs: PaperJob[] = [];
+  for (const n of papers) {
+    const num = parseInt(n);
+    if (isNaN(num) || num < 1 || num > 10) continue;
 
-        send({ current, total: TOTAL, message: `Generating: ${title}...` });
+    const title = `CBSE Class ${cls} ${subject} Predicted Paper ${num}`;
+    const isLocked = num > 5;
 
-        // Insert/update with pending status
-        let paperId: number;
-        if (existing[0]) {
-          paperId = existing[0].id;
-          await db.update(examPapersTable).set({ generationStatus: "pending" }).where(eq(examPapersTable.id, paperId));
-        } else {
-          const [inserted] = await db.insert(examPapersTable).values({
-            class: cls, subject, board: "CBSE", title,
-            totalMarks, duration, difficulty: n <= 3 ? "easy" : n <= 7 ? "moderate" : "hard",
-            isLocked, isPublished: false, paperNumber: n,
-            generationStatus: "pending", generatedBy: "gemini-2.0-flash",
-            sections: [], solutions: [], uploadedBy: "gemini",
-          }).returning();
-          paperId = inserted.id;
-        }
+    const existing = await db.select().from(examPapersTable)
+      .where(sql`${examPapersTable.class} = ${cls} AND ${examPapersTable.subject} = ${subject} AND ${examPapersTable.paperNumber} = ${num}`)
+      .limit(1);
 
-        // Try with one retry
-        let result = await generateWithGemini(cls, subject, n);
-        if (!result) {
-          await new Promise(r => setTimeout(r, 3000));
-          result = await generateWithGemini(cls, subject, n);
-        }
-
-        if (result) {
-          await db.update(examPapersTable).set({
-            sections: result.sections, solutions: result.solutions,
-            generationStatus: "done", generatedBy: "gemini-2.0-flash",
-          }).where(eq(examPapersTable.id, paperId));
-          send({ current, total: TOTAL, message: `Done: ${title}` });
-        } else {
-          await db.update(examPapersTable).set({ generationStatus: "failed" }).where(eq(examPapersTable.id, paperId));
-          send({ current, total: TOTAL, message: `Failed: ${title}` });
-        }
-
-        if (n < 10 || subject !== GEN_SUBJECTS[GEN_SUBJECTS.length - 1]) {
-          await new Promise(r => setTimeout(r, 2000));
-        }
-      }
+    let paperId: number;
+    if (existing[0]) {
+      paperId = existing[0].id;
+      await db.update(examPapersTable).set({ generationStatus: "pending" }).where(eq(examPapersTable.id, paperId));
+    } else {
+      const [inserted] = await db.insert(examPapersTable).values({
+        class: cls, subject, board: "CBSE", title, totalMarks, duration,
+        difficulty: num <= 3 ? "easy" : num <= 7 ? "moderate" : "hard",
+        isLocked, isPublished: false, paperNumber: num,
+        generationStatus: "pending", generatedBy: GEMINI_MODEL,
+        sections: [], solutions: [], uploadedBy: "gemini",
+      }).returning();
+      paperId = inserted.id;
     }
+    jobs.push({ n: num, paperId, title });
   }
 
-  send({ current: TOTAL, total: TOTAL, message: "All done!", done: true });
+  if (jobs.length === 0) {
+    send({ done: true, message: "No valid papers to generate." });
+    res.end();
+    return;
+  }
+
+  send({ type: "queued", total: jobs.length, message: `Queued ${jobs.length} paper(s) for generation...` });
+
+  await batchProcessWithSSE(
+    jobs,
+    async (job: PaperJob) => {
+      send({ type: "generating", current: job.n, total: jobs.length, message: `Generating: ${job.title}...` });
+      const result = await runGeminiGeneration(cls, subject, job.n);
+      await db.update(examPapersTable).set({
+        sections: result.sections,
+        solutions: result.solutions,
+        generationStatus: "done",
+        generatedBy: GEMINI_MODEL,
+      }).where(eq(examPapersTable.id, job.paperId));
+      send({ type: "done_paper", paperId: job.paperId, title: job.title, message: `✓ ${job.title}` });
+      return job.paperId;
+    },
+    (event) => {
+      if (event.type === "progress" && event.error) {
+        const idx = event.index as number;
+        const job = jobs[idx];
+        if (job) {
+          db.update(examPapersTable).set({ generationStatus: "failed" }).where(eq(examPapersTable.id, job.paperId)).catch(() => {});
+          send({ type: "failed_paper", paperId: job.paperId, message: `✗ ${job.title}: ${event.error}` });
+        }
+      }
+    },
+    { retries: 5, minTimeout: 2000, maxTimeout: 30000 }
+  );
+
+  send({ done: true, total: jobs.length, message: "Generation complete!" });
   res.end();
 });
 
@@ -632,6 +686,8 @@ adminRouter.post("/papers/generate-single", requireAdmin, async (req, res) => {
   if (!cls || !subject || !paperNumber) return res.status(400).json({ error: "class, subject, paperNumber required" });
 
   const n = parseInt(paperNumber);
+  if (isNaN(n) || n < 1 || n > 10) return res.status(400).json({ error: "paperNumber must be 1-10" });
+
   const isLocked = n > 5;
   const totalMarks = cls === "11" ? 60 : 80;
   const duration = cls === "11" ? 150 : 180;
@@ -650,31 +706,27 @@ adminRouter.post("/papers/generate-single", requireAdmin, async (req, res) => {
       class: cls, subject, board: "CBSE", title, totalMarks, duration,
       difficulty: n <= 3 ? "easy" : n <= 7 ? "moderate" : "hard",
       isLocked, isPublished: false, paperNumber: n,
-      generationStatus: "pending", generatedBy: "gemini-2.0-flash",
+      generationStatus: "pending", generatedBy: GEMINI_MODEL,
       sections: [], solutions: [], uploadedBy: "gemini",
     }).returning();
     paperId = inserted.id;
   }
 
-  let result = await generateWithGemini(cls, subject, n);
-  if (!result) {
-    await new Promise(r => setTimeout(r, 3000));
-    result = await generateWithGemini(cls, subject, n);
-  }
-
-  if (result) {
+  try {
+    const result = await runGeminiGeneration(cls, subject, n);
     const [updated] = await db.update(examPapersTable).set({
       sections: result.sections, solutions: result.solutions,
-      generationStatus: "done", generatedBy: "gemini-2.0-flash",
+      generationStatus: "done", generatedBy: GEMINI_MODEL,
     }).where(eq(examPapersTable.id, paperId)).returning();
     return res.json({ paper: updated, success: true });
-  } else {
+  } catch (e: any) {
+    console.error("[generate-single]", e?.message ?? e);
     await db.update(examPapersTable).set({ generationStatus: "failed" }).where(eq(examPapersTable.id, paperId));
-    return res.status(500).json({ error: "Gemini generation failed after 2 attempts" });
+    return res.status(500).json({ error: `Generation failed: ${e?.message ?? "Unknown error"}` });
   }
 });
 
-// POST /api/admin/papers/:id/generate-solutions — Gemini step-by-step solutions
+// POST /api/admin/papers/:id/generate-solutions — AI step-by-step solutions
 adminRouter.post("/papers/:id/generate-solutions", requireAdmin, async (req, res) => {
   try {
     const id = parseInt(req.params.id);
@@ -685,7 +737,6 @@ adminRouter.post("/papers/:id/generate-solutions", requireAdmin, async (req, res
     const sections: any[] = Array.isArray(paper.sections) ? paper.sections as any[] : [];
     if (sections.length === 0) return res.status(400).json({ error: "Paper has no questions" });
 
-    // Build a flat list of questions with context
     const allQuestions: any[] = [];
     for (const sec of sections) {
       for (const q of (sec.questions ?? [])) {
@@ -699,9 +750,9 @@ adminRouter.post("/papers/:id/generate-solutions", requireAdmin, async (req, res
     ).join("\n\n");
 
     const prompt = `You are an expert CBSE ${paper.subject} teacher for Class ${paper.class}.
-Generate detailed step-by-step solutions for every question in this exam paper.
+Generate detailed step-by-step solutions for every question below.
 
-Return ONLY valid JSON, no markdown:
+Return ONLY valid JSON, no markdown, no code fences:
 {
   "solutions": [
     {
@@ -709,7 +760,7 @@ Return ONLY valid JSON, no markdown:
       "correctAnswer": "Answer text or option letter",
       "solution": "Full step-by-step solution with explanation",
       "keyPoints": ["Key concept 1", "Key concept 2"],
-      "marksBreakdown": "1 mark for correct answer / Step 1: 1m, Step 2: 2m"
+      "marksBreakdown": "1 mark for correct answer"
     }
   ]
 }
@@ -717,38 +768,26 @@ Return ONLY valid JSON, no markdown:
 QUESTIONS:
 ${questionBlock}`;
 
-    const body = {
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.3, maxOutputTokens: 8192 },
-    };
-
-    const resp = await fetch(`${GEMINI_URL}?key=${GEMINI_API_KEY}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+    const response = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: { temperature: 0.3, maxOutputTokens: 8192, responseMimeType: "application/json" },
     });
 
-    if (!resp.ok) {
-      const err = await resp.text();
-      console.error("[Gemini:solutions] Error:", err.slice(0, 200));
-      return res.status(502).json({ error: "Gemini API error" });
-    }
-
-    const data: any = await resp.json();
-    let raw = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    let raw = response.text ?? "";
     raw = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim();
     const parsed = JSON.parse(raw);
     const solutions = Array.isArray(parsed.solutions) ? parsed.solutions : [];
 
     const [updated] = await db.update(examPapersTable)
-      .set({ solutions, generatedBy: "gemini-2.0-flash" })
+      .set({ solutions, generatedBy: GEMINI_MODEL })
       .where(eq(examPapersTable.id, id))
       .returning();
 
     return res.json({ success: true, solutionCount: solutions.length, paper: updated });
-  } catch (e) {
-    console.error("[generate-solutions]", e);
-    return res.status(500).json({ error: "Failed to generate solutions" });
+  } catch (e: any) {
+    console.error("[generate-solutions]", e?.message ?? e);
+    return res.status(500).json({ error: `Failed to generate solutions: ${e?.message ?? "Unknown error"}` });
   }
 });
 
@@ -778,7 +817,7 @@ adminRouter.get("/papers/generation-status", requireAdmin, async (_req, res) => 
       generationStatus: examPapersTable.generationStatus,
       count: sql<number>`count(*)`,
     }).from(examPapersTable)
-      .where(sql`${examPapersTable.generatedBy} = 'gemini-2.0-flash'`)
+      .where(sql`${examPapersTable.uploadedBy} = 'gemini'`)
       .groupBy(examPapersTable.subject, examPapersTable.class, examPapersTable.generationStatus);
 
     const done = all.filter(r => r.generationStatus === "done").reduce((a, r) => a + Number(r.count), 0);
