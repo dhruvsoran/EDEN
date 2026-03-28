@@ -4,7 +4,9 @@ import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
+  Alert,
   Platform,
+  Pressable,
   ScrollView,
   Text,
   View,
@@ -26,6 +28,67 @@ type Progress = {
   planTotalDays: number;
   streakDays: number;
 };
+
+type CareerCard = { emoji: string; name: string; desc: string; info: string };
+
+function getCareerCards(cls: string, subjects: string[]): { heading: string; subheading: string; cards: CareerCard[] } | null {
+  const subj = subjects.join(",").toLowerCase();
+  const hasPhy = subj.includes("physics") || subj.includes("maths");
+  const hasBio = subj.includes("biology");
+
+  if (cls === "10") {
+    return {
+      heading: "After Class 10, you can prepare for:",
+      subheading: "Choose your stream and start early",
+      cards: [
+        { emoji: "⚗️", name: "JEE (Engg)", desc: "Science → Engineering", info: "Joint Entrance Exam for IITs & NITs. Start with Class 11 Physics, Chemistry, Maths. Exam after Class 12." },
+        { emoji: "🩺", name: "NEET (Medical)", desc: "Science → Medical", info: "National Eligibility Entrance Test for MBBS. Needs Biology + Chemistry. Exam after Class 12." },
+        { emoji: "⚔️", name: "NDA (Defence)", desc: "Science → Armed Forces", info: "National Defence Academy exam. For boys after Class 12. Covers Maths, English, General Knowledge." },
+        { emoji: "📊", name: "CA Foundation", desc: "Commerce → CA", info: "Chartered Accountancy starts after Class 12. CA Foundation is the first level. Highly respected career." },
+        { emoji: "⚖️", name: "CLAT (Law)", desc: "Arts → Law", info: "Common Law Admission Test for NLUs. Covers English, GK, Legal Aptitude, Maths. After Class 12." },
+        { emoji: "🏦", name: "IBPS (Banking)", desc: "Any stream", info: "Bank PO and Clerk exams by IBPS. Open to any graduate. Start building Quant and English skills now." },
+        { emoji: "🚂", name: "Railway (RRB)", desc: "Any stream", info: "Railway Recruitment Board exams after Class 10 or 12. Good government job with job security." },
+        { emoji: "🏛️", name: "SSC CGL", desc: "General → Govt", info: "Staff Selection Commission for central government jobs. Covers Reasoning, English, Quant, GK." },
+      ],
+    };
+  }
+
+  if (cls === "11") {
+    return {
+      heading: "Based on your Class 11 stream, start preparing for:",
+      subheading: "Start early — most toppers begin in Class 11 itself",
+      cards: [
+        { emoji: "⚗️", name: "JEE Main", desc: "Science → Engineering", info: "Joint Entrance Exam Main — for NITs and IIITs. 90 MCQs in 3 hours. Held twice a year (Jan & Apr). Physics, Chemistry, Maths." },
+        { emoji: "🩺", name: "NEET UG", desc: "Science → Medical", info: "National Eligibility Entrance Test. 720 marks. 180 MCQs in 3 hours. For MBBS, BDS, Ayurveda. Biology + Chemistry." },
+        { emoji: "📊", name: "CA Foundation", desc: "Commerce → CA", info: "Register for CA Foundation during Class 12 boards. Exam in June and December. Start Accounts, Economics, Maths now." },
+        { emoji: "⚖️", name: "CLAT", desc: "Arts → Law", info: "Common Law Admission Test for National Law Universities. English, Legal Aptitude, GK, Logical Reasoning." },
+        { emoji: "⚔️", name: "NDA", desc: "Science → Defence", info: "National Defence Academy. Written exam (900 marks) + SSB interview. Physics + Maths students have an edge." },
+        { emoji: "🎓", name: "CUET", desc: "Any stream", info: "Common University Entrance Test for DU, JNU, BHU and 200+ central universities. Based on your Class 12 subjects." },
+        { emoji: "🏫", name: "IPMAT (IIM)", desc: "Commerce → MBA", info: "IIM Indore 5-year integrated MBA directly after Class 12. Covers Quantitative Aptitude and Verbal Ability." },
+        { emoji: "🔬", name: "JEE Advanced", desc: "Science → IITs", info: "For IITs only. Top 2.5 lakh JEE Main qualifiers appear. The toughest engineering entrance in India." },
+      ],
+    };
+  }
+
+  if (cls === "12") {
+    return {
+      heading: "Your board exam is your gateway to:",
+      subheading: "Boards in ~3 months — these major exams open up right after",
+      cards: [
+        { emoji: "⚗️", name: "JEE Main", desc: "Jan & Apr — Engineering", info: "Happens in January and April. Register before boards. 90 MCQs — Physics, Chemistry, Maths. Key to NITs and IITs." },
+        { emoji: "🩺", name: "NEET UG", desc: "May — Medical", info: "NEET happens in May. 720 marks. 200 questions, attempt 180. Need 50th percentile for govt MBBS college." },
+        { emoji: "📊", name: "CA Foundation", desc: "June/Dec — Commerce", info: "Register during boards. CA Foundation exam in June & December. CAs earn ₹7–40L starting salary." },
+        { emoji: "⚖️", name: "CLAT", desc: "May — Law", info: "Held in May. 150 questions — English, Legal, Logical, Quant, GK. For NLUs like NLSIU Bangalore." },
+        { emoji: "🔬", name: "JEE Advanced", desc: "May — IITs only", info: "Only JEE Main qualifiers appear. 2 papers of 3 hours each. For IITs. One of the world's toughest exams." },
+        { emoji: "⚔️", name: "NDA", desc: "April — Defence", info: "NDA 1 happens in April. Written exam is 900 marks. Shortlisted candidates go for SSB interview." },
+        { emoji: "🏫", name: "IPMAT", desc: "May — IIM MBA", info: "IIM Indore IPMAT in May. 5-year integrated MBA programme. Very competitive — needs strong Quant skills." },
+        { emoji: "🎓", name: "CUET UG", desc: "May — Central Univ", info: "CUET for DU, JNU, BHU etc. Based on Class 12 subjects + domain-specific tests. Happening post-boards." },
+      ],
+    };
+  }
+
+  return null;
+}
 
 const QUICK_ACTIONS = [
   { icon: "message-circle", label: "Ask Doubt", emoji: "💬", colorKey: "tint", bgKey: "successLight", route: "/(tabs)/chat" },
@@ -53,6 +116,7 @@ export default function HomeScreen() {
     } catch {}
   }
 
+  const careerData = student ? getCareerCards(student.class ?? "", []) : null;
   const scoreChange = progress ? progress.edenScore - progress.previousScore : 0;
   const urgentSubjects = progress?.subjectPerformance.filter(s => s.status === "urgent") ?? [];
   const weakSubjects = progress?.subjectPerformance.filter(s => s.status === "needs_work") ?? [];
@@ -260,6 +324,51 @@ export default function HomeScreen() {
           ))}
         </View>
       </View>
+
+      {/* Career Paths */}
+      {student && careerData && (
+        <View style={{ marginTop: 24 }}>
+          <View style={{ paddingHorizontal: 16, marginBottom: 12 }}>
+            <Text style={{ fontSize: 17, fontFamily: "Inter_700Bold", color: C.text, letterSpacing: -0.3 }}>Career Paths</Text>
+            <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.textMuted, marginTop: 3 }}>{careerData.heading}</Text>
+            <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: C.tint, marginTop: 2 }}>{careerData.subheading}</Text>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: 16, gap: 12, paddingRight: 32 }}
+          >
+            {careerData.cards.map((card, idx) => (
+              <View
+                key={idx}
+                style={{
+                  width: 148,
+                  backgroundColor: C.surface,
+                  borderRadius: 18,
+                  borderWidth: 1,
+                  borderColor: C.border,
+                  padding: 14,
+                  gap: 8,
+                }}
+              >
+                <Text style={{ fontSize: 26 }}>{card.emoji}</Text>
+                <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: C.text, lineHeight: 18 }}>{card.name}</Text>
+                <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: C.textMuted, lineHeight: 16 }}>{card.desc}</Text>
+                <Pressable
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    if (Platform.OS === "web") window.alert(card.info);
+                    else Alert.alert(card.name, card.info);
+                  }}
+                  style={{ marginTop: 4, backgroundColor: C.tint + "18", borderRadius: 10, paddingVertical: 7, paddingHorizontal: 10, alignItems: "center", borderWidth: 1, borderColor: C.tint + "30" }}
+                >
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: C.tint }}>Learn More</Text>
+                </Pressable>
+              </View>
+            ))}
+          </ScrollView>
+        </View>
+      )}
 
       {/* Personalised info */}
       {student && (

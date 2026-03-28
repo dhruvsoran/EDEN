@@ -122,16 +122,15 @@ function DashboardTab({ C }: { C: any }) {
 const CLASSES = ["10", "11", "12"];
 const BOARDS = ["CBSE", "ICSE", "UP Board", "Maharashtra Board", "Other"];
 const DIFFICULTIES = ["easy", "moderate", "hard"];
+const DIFF_COLORS: Record<string, { bg: string; fg: string }> = {
+  easy: { bg: "#F0FDF4", fg: "#16A34A" },
+  moderate: { bg: "#FFFBEB", fg: "#D97706" },
+  hard: { bg: "#FEF2F2", fg: "#DC2626" },
+};
 
 type UploadForm = {
-  class: string;
-  subject: string;
-  board: string;
-  title: string;
-  totalMarks: string;
-  duration: string;
-  difficulty: string;
-  isLocked: boolean;
+  class: string; subject: string; board: string; title: string;
+  totalMarks: string; duration: string; difficulty: string; isLocked: boolean;
 };
 
 function PapersTab({ C }: { C: any }) {
@@ -141,25 +140,27 @@ function PapersTab({ C }: { C: any }) {
   const [showForm, setShowForm] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadMsg, setUploadMsg] = useState<{ text: string; ok: boolean } | null>(null);
-
   const [qpFile, setQpFile] = useState<any>(null);
   const [solFile, setSolFile] = useState<any>(null);
+  const [genStatus, setGenStatus] = useState<{ done: number; failed: number; pending: number } | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [genProgress, setGenProgress] = useState<{ current: number; total: number; message: string } | null>(null);
+  const [previewPaper, setPreviewPaper] = useState<any>(null);
+  const [regenId, setRegenId] = useState<number | null>(null);
 
   const [form, setForm] = useState<UploadForm>({
-    class: "10",
-    subject: "",
-    board: "CBSE",
-    title: "",
-    totalMarks: "80",
-    duration: "180",
-    difficulty: "moderate",
-    isLocked: false,
+    class: "10", subject: "", board: "CBSE", title: "",
+    totalMarks: "80", duration: "180", difficulty: "moderate", isLocked: false,
   });
 
   const loadPapers = useCallback(async () => {
     try {
-      const data = await adminFetch("/papers");
+      const [data, status] = await Promise.all([
+        adminFetch("/papers"),
+        adminFetch("/papers/generation-status").catch(() => null),
+      ]);
       setPapers(data);
+      if (status) setGenStatus(status);
     } catch (e) { console.error(e); }
     finally { setLoading(false); setRefreshing(false); }
   }, []);
@@ -168,76 +169,38 @@ function PapersTab({ C }: { C: any }) {
 
   async function pickFile(setter: (f: any) => void) {
     try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: "application/pdf",
-        copyToCacheDirectory: true,
-      });
-      if (!result.canceled && result.assets?.[0]) {
-        setter(result.assets[0]);
-      }
-    } catch (e) {
-      console.error("File pick error:", e);
-    }
+      const result = await DocumentPicker.getDocumentAsync({ type: "application/pdf", copyToCacheDirectory: true });
+      if (!result.canceled && result.assets?.[0]) setter(result.assets[0]);
+    } catch (e) { console.error("File pick error:", e); }
   }
 
   async function handleUpload() {
     if (!form.subject.trim() || !form.title.trim()) {
-      setUploadMsg({ text: "Subject and Title are required.", ok: false });
-      return;
+      setUploadMsg({ text: "Subject and Title are required.", ok: false }); return;
     }
-    setUploading(true);
-    setUploadMsg(null);
+    setUploading(true); setUploadMsg(null);
     try {
       const fd = new FormData();
-      fd.append("class", form.class);
-      fd.append("subject", form.subject.trim());
-      fd.append("board", form.board);
-      fd.append("title", form.title.trim());
-      fd.append("totalMarks", form.totalMarks);
-      fd.append("duration", form.duration);
-      fd.append("difficulty", form.difficulty);
-      fd.append("isLocked", form.isLocked ? "true" : "false");
-
-      if (qpFile) {
-        fd.append("questionPaper", {
-          uri: qpFile.uri,
-          name: qpFile.name ?? "question.pdf",
-          type: "application/pdf",
-        } as any);
-      }
-      if (solFile) {
-        fd.append("solutionPdf", {
-          uri: solFile.uri,
-          name: solFile.name ?? "solution.pdf",
-          type: "application/pdf",
-        } as any);
-      }
+      fd.append("class", form.class); fd.append("subject", form.subject.trim());
+      fd.append("board", form.board); fd.append("title", form.title.trim());
+      fd.append("totalMarks", form.totalMarks); fd.append("duration", form.duration);
+      fd.append("difficulty", form.difficulty); fd.append("isLocked", form.isLocked ? "true" : "false");
+      if (qpFile) fd.append("questionPaper", { uri: qpFile.uri, name: qpFile.name ?? "question.pdf", type: "application/pdf" } as any);
+      if (solFile) fd.append("solutionPdf", { uri: solFile.uri, name: solFile.name ?? "solution.pdf", type: "application/pdf" } as any);
 
       const base = getApiUrl();
-      const res = await fetch(`${base}api/admin/papers`, {
-        method: "POST",
-        headers: { "x-admin-phone": ADMIN_PHONE },
-        body: fd,
-      });
+      const res = await fetch(`${base}api/admin/papers`, { method: "POST", headers: { "x-admin-phone": ADMIN_PHONE }, body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Upload failed");
 
-      const qNote = data.sectionsExtracted
-        ? `✓ ${data.extractionNote}`
-        : `⚠ ${data.extractionNote ?? "No questions extracted"}`;
+      const qNote = data.sectionsExtracted ? `✓ ${data.extractionNote}` : `⚠ ${data.extractionNote ?? "No questions extracted"}`;
       const sNote = data.solutionsExtracted ? " · ✓ Solutions extracted" : "";
       setUploadMsg({ text: `Uploaded! ${qNote}${sNote}`, ok: data.sectionsExtracted });
-
-      // Reset form
       setForm({ class: "10", subject: "", board: "CBSE", title: "", totalMarks: "80", duration: "180", difficulty: "moderate", isLocked: false });
-      setQpFile(null);
-      setSolFile(null);
+      setQpFile(null); setSolFile(null);
       loadPapers();
-    } catch (e: any) {
-      setUploadMsg({ text: `Error: ${e.message}`, ok: false });
-    } finally {
-      setUploading(false);
-    }
+    } catch (e: any) { setUploadMsg({ text: `Error: ${e.message}`, ok: false }); }
+    finally { setUploading(false); }
   }
 
   async function doDelete(id: number, title: string) {
@@ -250,14 +213,8 @@ function PapersTab({ C }: { C: any }) {
         else Alert.alert("Error", e.message || "Delete failed");
       }
     };
-    if (Platform.OS === "web") {
-      if (window.confirm(`Delete "${title}"? Students who attempted it will lose access.`)) proceed();
-    } else {
-      Alert.alert("Delete Paper", `Delete "${title}"? Students who attempted it will lose access.`, [
-        { text: "Cancel", style: "cancel" },
-        { text: "Delete", style: "destructive", onPress: proceed },
-      ]);
-    }
+    if (Platform.OS === "web") { if (window.confirm(`Delete "${title}"?`)) proceed(); }
+    else Alert.alert("Delete Paper", `Delete "${title}"?`, [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: proceed }]);
   }
 
   async function doToggleLock(id: number) {
@@ -265,55 +222,188 @@ function PapersTab({ C }: { C: any }) {
       const updated = await adminFetch(`/papers/${id}/toggle-lock`, { method: "PATCH" });
       setPapers(prev => prev.map(p => p.id === id ? { ...p, isLocked: updated.isLocked } : p));
     } catch (e: any) {
-      if (Platform.OS === "web") window.alert(e.message);
-      else Alert.alert("Error", e.message);
+      if (Platform.OS === "web") window.alert(e.message); else Alert.alert("Error", e.message);
     }
   }
 
-  const DIFF_COLORS: Record<string, { bg: string; fg: string }> = {
-    easy: { bg: "#F0FDF4", fg: "#16A34A" },
-    moderate: { bg: "#FFFBEB", fg: "#D97706" },
-    hard: { bg: "#FEF2F2", fg: "#DC2626" },
-  };
+  async function doTogglePublish(id: number) {
+    try {
+      const updated = await adminFetch(`/papers/${id}/publish`, { method: "PATCH" });
+      setPapers(prev => prev.map(p => p.id === id ? { ...p, isPublished: updated.isPublished } : p));
+    } catch (e: any) {
+      if (Platform.OS === "web") window.alert(e.message); else Alert.alert("Error", e.message);
+    }
+  }
+
+  async function doRegenerate(p: any) {
+    if (!p.paperNumber) { Alert.alert("Cannot regenerate", "This paper was manually uploaded, not AI-generated."); return; }
+    setRegenId(p.id);
+    try {
+      await adminFetch("/papers/generate-single", { method: "POST", body: JSON.stringify({ class: p.class, subject: p.subject, paperNumber: p.paperNumber }) });
+      loadPapers();
+    } catch (e: any) {
+      if (Platform.OS === "web") window.alert(`Regeneration failed: ${e.message}`); else Alert.alert("Error", e.message);
+    } finally { setRegenId(null); }
+  }
+
+  async function startGenerateAll() {
+    const confirm = Platform.OS === "web"
+      ? window.confirm("Generate 150 AI papers using Gemini? This will take ~10 minutes. Already-done papers will be skipped.")
+      : await new Promise<boolean>(resolve => Alert.alert("Generate All Papers", "Generate 150 AI papers using Gemini? This will take ~10 minutes.", [{ text: "Cancel", onPress: () => resolve(false), style: "cancel" }, { text: "Start", onPress: () => resolve(true) }]));
+    if (!confirm) return;
+
+    setGenerating(true);
+    setGenProgress({ current: 0, total: 150, message: "Starting..." });
+    try {
+      const base = getApiUrl();
+      const res = await fetch(`${base}api/admin/papers/generate-all`, {
+        method: "POST",
+        headers: { "x-admin-phone": ADMIN_PHONE, "Content-Type": "application/json" },
+      });
+      if (!res.body) throw new Error("No stream");
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            try {
+              const evt = JSON.parse(line.slice(6));
+              setGenProgress({ current: evt.current, total: evt.total, message: evt.message });
+              if (evt.done) { loadPapers(); setGenerating(false); }
+            } catch {}
+          }
+        }
+      }
+    } catch (e: any) {
+      if (Platform.OS === "web") window.alert(`Generation failed: ${e.message}`); else Alert.alert("Error", e.message);
+    } finally { setGenerating(false); }
+  }
 
   if (loading) return <ActivityIndicator style={{ marginTop: 40 }} color={C.tint} />;
 
   return (
-    <ScrollView
-      contentContainerStyle={{ paddingBottom: 40 }}
-      showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadPapers(); }} tintColor={C.tint} />}
-    >
-      {/* Upload button */}
-      <View style={{ padding: 16, paddingBottom: 8 }}>
-        <Pressable
-          onPress={() => { setShowForm(!showForm); setUploadMsg(null); }}
-          style={({ pressed }) => ({
-            backgroundColor: showForm ? C.backgroundSecondary : C.tint,
-            borderRadius: 14,
-            height: 48,
-            alignItems: "center",
-            justifyContent: "center",
-            flexDirection: "row",
-            gap: 8,
-            opacity: pressed ? 0.8 : 1,
-          })}
-        >
-          <Feather name={showForm ? "x" : "upload"} size={16} color={showForm ? C.textMuted : "#fff"} />
-          <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: showForm ? C.textMuted : "#fff" }}>
-            {showForm ? "Cancel Upload" : "Upload New Paper"}
-          </Text>
-        </Pressable>
-      </View>
+    <>
+      {/* Preview Modal */}
+      {previewPaper && (
+        <View style={StyleSheet.absoluteFillObject as any}>
+          <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)" }} onPress={() => setPreviewPaper(null)} />
+          <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: C.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: "80%", padding: 20 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: C.text, flex: 1 }} numberOfLines={2}>{previewPaper.title}</Text>
+              <Pressable onPress={() => setPreviewPaper(null)} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: C.backgroundSecondary, alignItems: "center", justifyContent: "center" }}>
+                <Feather name="x" size={16} color={C.textMuted} />
+              </Pressable>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {Array.isArray(previewPaper.sections) && previewPaper.sections.map((sec: any, si: number) => (
+                <View key={si} style={{ marginBottom: 16 }}>
+                  <View style={{ backgroundColor: C.tint + "20", borderRadius: 8, padding: 8, marginBottom: 8 }}>
+                    <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: C.tint }}>{sec.name} — {sec.totalMarks} marks</Text>
+                  </View>
+                  {(sec.questions ?? []).slice(0, 5).map((q: any, qi: number) => (
+                    <View key={qi} style={{ marginBottom: 8, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: C.border }}>
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: C.text }}>Q{q.qNo}. ({q.marks}m) {q.question?.slice(0, 100)}{(q.question?.length ?? 0) > 100 ? "..." : ""}</Text>
+                      {Array.isArray(q.options) && q.options.map((opt: string, oi: number) => (
+                        <Text key={oi} style={{ fontSize: 11, color: C.textMuted, marginTop: 2 }}>  {opt}</Text>
+                      ))}
+                    </View>
+                  ))}
+                  {(sec.questions ?? []).length > 5 && (
+                    <Text style={{ fontSize: 11, color: C.textMuted, fontStyle: "italic" }}>...and {sec.questions.length - 5} more questions</Text>
+                  )}
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      )}
 
-      {/* Upload Form */}
-      {showForm && (
-        <View style={{ marginHorizontal: 16, marginBottom: 12, backgroundColor: C.surface, borderRadius: 18, borderWidth: 1, borderColor: C.border, padding: 16, gap: 14 }}>
-          <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: C.text }}>📄 New Exam Paper</Text>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: 40 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadPapers(); }} tintColor={C.tint} />}
+      >
+        {/* Action buttons */}
+        <View style={{ padding: 16, paddingBottom: 8, gap: 10 }}>
+          {/* Generate All button */}
+          <Pressable
+            onPress={startGenerateAll}
+            disabled={generating}
+            style={({ pressed }) => ({
+              backgroundColor: generating ? "#7C3AED" + "80" : "#7C3AED",
+              borderRadius: 14, height: 48, alignItems: "center", justifyContent: "center",
+              flexDirection: "row", gap: 8, opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            {generating ? <ActivityIndicator color="#fff" size="small" /> : <Feather name="zap" size={16} color="#fff" />}
+            <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" }}>
+              {generating ? "Generating..." : "Generate All 150 AI Papers"}
+            </Text>
+          </Pressable>
 
-          {/* Class & Board row */}
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <View style={{ flex: 1, gap: 6 }}>
+          {/* Live progress bar */}
+          {generating && genProgress && (
+            <View style={{ backgroundColor: C.backgroundSecondary, borderRadius: 12, padding: 12, gap: 8 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: C.text }}>
+                  {genProgress.current}/{genProgress.total}
+                </Text>
+                <Text style={{ fontSize: 12, color: C.textMuted }}>
+                  {Math.round((genProgress.current / genProgress.total) * 100)}%
+                </Text>
+              </View>
+              <View style={{ height: 8, backgroundColor: C.border, borderRadius: 4, overflow: "hidden" }}>
+                <View style={{ height: "100%", backgroundColor: "#7C3AED", borderRadius: 4, width: `${(genProgress.current / genProgress.total) * 100}%` as any }} />
+              </View>
+              <Text style={{ fontSize: 11, color: C.textMuted }} numberOfLines={1}>{genProgress.message}</Text>
+            </View>
+          )}
+
+          {/* Generation status summary */}
+          {genStatus && !generating && (
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flex: 1, backgroundColor: "#F0FDF4", borderRadius: 10, padding: 10, alignItems: "center" }}>
+                <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: "#16A34A" }}>{genStatus.done}</Text>
+                <Text style={{ fontSize: 10, color: "#16A34A" }}>✅ Done</Text>
+              </View>
+              <View style={{ flex: 1, backgroundColor: "#FEF2F2", borderRadius: 10, padding: 10, alignItems: "center" }}>
+                <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: "#DC2626" }}>{genStatus.failed}</Text>
+                <Text style={{ fontSize: 10, color: "#DC2626" }}>❌ Failed</Text>
+              </View>
+              <View style={{ flex: 1, backgroundColor: "#FFFBEB", borderRadius: 10, padding: 10, alignItems: "center" }}>
+                <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: "#D97706" }}>{150 - genStatus.done - genStatus.failed}</Text>
+                <Text style={{ fontSize: 10, color: "#D97706" }}>⏳ Pending</Text>
+              </View>
+            </View>
+          )}
+
+          {/* Upload button */}
+          <Pressable
+            onPress={() => { setShowForm(!showForm); setUploadMsg(null); }}
+            style={({ pressed }) => ({
+              backgroundColor: showForm ? C.backgroundSecondary : C.tint,
+              borderRadius: 14, height: 44, alignItems: "center", justifyContent: "center",
+              flexDirection: "row", gap: 8, opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <Feather name={showForm ? "x" : "upload"} size={15} color={showForm ? C.textMuted : "#fff"} />
+            <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: showForm ? C.textMuted : "#fff" }}>
+              {showForm ? "Cancel Upload" : "Upload PDF Paper"}
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* Upload Form */}
+        {showForm && (
+          <View style={{ marginHorizontal: 16, marginBottom: 12, backgroundColor: C.surface, borderRadius: 18, borderWidth: 1, borderColor: C.border, padding: 16, gap: 14 }}>
+            <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: C.text }}>📄 New Exam Paper</Text>
+            <View style={{ gap: 6 }}>
               <Text style={s(C).label}>Class</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
                 {CLASSES.map(cls => (
@@ -324,218 +414,163 @@ function PapersTab({ C }: { C: any }) {
                 ))}
               </ScrollView>
             </View>
-          </View>
-
-          {/* Board */}
-          <View style={{ gap: 6 }}>
-            <Text style={s(C).label}>Board</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-              {BOARDS.map(b => (
-                <Pressable key={b} onPress={() => setForm(f => ({ ...f, board: b }))}
-                  style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, backgroundColor: form.board === b ? C.tint : C.backgroundSecondary, borderWidth: 1, borderColor: form.board === b ? C.tint : C.border }}>
-                  <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: form.board === b ? "#fff" : C.textMuted }}>{b}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          </View>
-
-          {/* Subject */}
-          <View style={{ gap: 6 }}>
-            <Text style={s(C).label}>Subject *</Text>
-            <TextInput style={s(C).input} value={form.subject} onChangeText={v => setForm(f => ({ ...f, subject: v }))}
-              placeholder="e.g. Physics, Chemistry, Maths" placeholderTextColor={C.textMuted} />
-          </View>
-
-          {/* Title */}
-          <View style={{ gap: 6 }}>
-            <Text style={s(C).label}>Paper Title *</Text>
-            <TextInput style={s(C).input} value={form.title} onChangeText={v => setForm(f => ({ ...f, title: v }))}
-              placeholder="e.g. CBSE Class 10 Science 2024 Sample Paper" placeholderTextColor={C.textMuted} />
-          </View>
-
-          {/* Marks & Duration row */}
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <View style={{ flex: 1, gap: 6 }}>
-              <Text style={s(C).label}>Total Marks</Text>
-              <TextInput style={s(C).input} value={form.totalMarks} onChangeText={v => setForm(f => ({ ...f, totalMarks: v }))}
-                keyboardType="numeric" placeholder="80" placeholderTextColor={C.textMuted} />
+            <View style={{ gap: 6 }}>
+              <Text style={s(C).label}>Board</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                {BOARDS.map(b => (
+                  <Pressable key={b} onPress={() => setForm(f => ({ ...f, board: b }))}
+                    style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, backgroundColor: form.board === b ? C.tint : C.backgroundSecondary, borderWidth: 1, borderColor: form.board === b ? C.tint : C.border }}>
+                    <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: form.board === b ? "#fff" : C.textMuted }}>{b}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
             </View>
-            <View style={{ flex: 1, gap: 6 }}>
-              <Text style={s(C).label}>Duration (min)</Text>
-              <TextInput style={s(C).input} value={form.duration} onChangeText={v => setForm(f => ({ ...f, duration: v }))}
-                keyboardType="numeric" placeholder="180" placeholderTextColor={C.textMuted} />
+            <View style={{ gap: 6 }}>
+              <Text style={s(C).label}>Subject *</Text>
+              <TextInput style={s(C).input} value={form.subject} onChangeText={v => setForm(f => ({ ...f, subject: v }))} placeholder="e.g. Physics, Chemistry, Maths" placeholderTextColor={C.textMuted} />
             </View>
-          </View>
-
-          {/* Difficulty */}
-          <View style={{ gap: 6 }}>
-            <Text style={s(C).label}>Difficulty</Text>
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              {DIFFICULTIES.map(d => (
-                <Pressable key={d} onPress={() => setForm(f => ({ ...f, difficulty: d }))}
-                  style={{ flex: 1, paddingVertical: 8, borderRadius: 10, alignItems: "center",
-                    backgroundColor: form.difficulty === d ? (DIFF_COLORS[d]?.fg ?? C.tint) : C.backgroundSecondary,
-                    borderWidth: 1, borderColor: form.difficulty === d ? (DIFF_COLORS[d]?.fg ?? C.tint) : C.border }}>
-                  <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold",
-                    color: form.difficulty === d ? "#fff" : C.textMuted, textTransform: "capitalize" }}>{d}</Text>
-                </Pressable>
-              ))}
+            <View style={{ gap: 6 }}>
+              <Text style={s(C).label}>Paper Title *</Text>
+              <TextInput style={s(C).input} value={form.title} onChangeText={v => setForm(f => ({ ...f, title: v }))} placeholder="e.g. CBSE Class 10 Science 2024 Sample Paper" placeholderTextColor={C.textMuted} />
             </View>
-          </View>
-
-          {/* Locked toggle */}
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: C.backgroundSecondary, borderRadius: 12, padding: 12 }}>
-            <View>
-              <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: C.text }}>🔒 Lock Paper (Pro only)</Text>
-              <Text style={{ fontSize: 11, color: C.textMuted, marginTop: 2 }}>Only paid students can attempt</Text>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text style={s(C).label}>Total Marks</Text>
+                <TextInput style={s(C).input} value={form.totalMarks} onChangeText={v => setForm(f => ({ ...f, totalMarks: v }))} keyboardType="numeric" placeholder="80" placeholderTextColor={C.textMuted} />
+              </View>
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text style={s(C).label}>Duration (min)</Text>
+                <TextInput style={s(C).input} value={form.duration} onChangeText={v => setForm(f => ({ ...f, duration: v }))} keyboardType="numeric" placeholder="180" placeholderTextColor={C.textMuted} />
+              </View>
             </View>
-            <Switch
-              value={form.isLocked}
-              onValueChange={v => setForm(f => ({ ...f, isLocked: v }))}
-              trackColor={{ false: C.border, true: C.tint }}
-              thumbColor="#fff"
-            />
-          </View>
-
-          {/* File pickers */}
-          <View style={{ gap: 8 }}>
-            <Text style={s(C).label}>Question Paper PDF</Text>
-            <Pressable onPress={() => pickFile(setQpFile)}
-              style={({ pressed }) => ({
-                flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.backgroundSecondary,
-                borderRadius: 12, padding: 12, borderWidth: 1.5, borderColor: qpFile ? C.tint : C.border,
-                borderStyle: "dashed", opacity: pressed ? 0.7 : 1,
-              })}>
-              <Feather name={qpFile ? "check-circle" : "file-text"} size={18} color={qpFile ? C.tint : C.textMuted} />
-              <Text style={{ flex: 1, fontSize: 13, fontFamily: "Inter_500Medium", color: qpFile ? C.tint : C.textMuted }} numberOfLines={1}>
-                {qpFile ? qpFile.name : "Tap to pick Question Paper PDF"}
-              </Text>
-              {qpFile && <Pressable onPress={() => setQpFile(null)}><Feather name="x" size={15} color={C.textMuted} /></Pressable>}
+            <View style={{ gap: 6 }}>
+              <Text style={s(C).label}>Difficulty</Text>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                {DIFFICULTIES.map(d => (
+                  <Pressable key={d} onPress={() => setForm(f => ({ ...f, difficulty: d }))}
+                    style={{ flex: 1, paddingVertical: 8, borderRadius: 10, alignItems: "center", backgroundColor: form.difficulty === d ? (DIFF_COLORS[d]?.fg ?? C.tint) : C.backgroundSecondary, borderWidth: 1, borderColor: form.difficulty === d ? (DIFF_COLORS[d]?.fg ?? C.tint) : C.border }}>
+                    <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: form.difficulty === d ? "#fff" : C.textMuted, textTransform: "capitalize" }}>{d}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: C.backgroundSecondary, borderRadius: 12, padding: 12 }}>
+              <View>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: C.text }}>🔒 Lock Paper (Pro only)</Text>
+                <Text style={{ fontSize: 11, color: C.textMuted, marginTop: 2 }}>Only paid students can attempt</Text>
+              </View>
+              <Switch value={form.isLocked} onValueChange={v => setForm(f => ({ ...f, isLocked: v }))} trackColor={{ false: C.border, true: C.tint }} thumbColor="#fff" />
+            </View>
+            <View style={{ gap: 8 }}>
+              <Text style={s(C).label}>Question Paper PDF</Text>
+              <Pressable onPress={() => pickFile(setQpFile)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.backgroundSecondary, borderRadius: 12, padding: 12, borderWidth: 1.5, borderColor: qpFile ? C.tint : C.border, borderStyle: "dashed", opacity: pressed ? 0.7 : 1 })}>
+                <Feather name={qpFile ? "check-circle" : "file-text"} size={18} color={qpFile ? C.tint : C.textMuted} />
+                <Text style={{ flex: 1, fontSize: 13, fontFamily: "Inter_500Medium", color: qpFile ? C.tint : C.textMuted }} numberOfLines={1}>{qpFile ? qpFile.name : "Tap to pick Question Paper PDF"}</Text>
+                {qpFile && <Pressable onPress={() => setQpFile(null)}><Feather name="x" size={15} color={C.textMuted} /></Pressable>}
+              </Pressable>
+            </View>
+            <View style={{ gap: 8 }}>
+              <Text style={s(C).label}>Solution PDF (optional)</Text>
+              <Pressable onPress={() => pickFile(setSolFile)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.backgroundSecondary, borderRadius: 12, padding: 12, borderWidth: 1.5, borderColor: solFile ? C.tint : C.border, borderStyle: "dashed", opacity: pressed ? 0.7 : 1 })}>
+                <Feather name={solFile ? "check-circle" : "file-text"} size={18} color={solFile ? C.tint : C.textMuted} />
+                <Text style={{ flex: 1, fontSize: 13, fontFamily: "Inter_500Medium", color: solFile ? C.tint : C.textMuted }} numberOfLines={1}>{solFile ? solFile.name : "Tap to pick Solution PDF (optional)"}</Text>
+                {solFile && <Pressable onPress={() => setSolFile(null)}><Feather name="x" size={15} color={C.textMuted} /></Pressable>}
+              </Pressable>
+            </View>
+            {uploadMsg && (
+              <View style={{ flexDirection: "row", gap: 8, backgroundColor: uploadMsg.ok ? C.successLight : "#FEF2F2", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: uploadMsg.ok ? C.tint + "50" : "#FECACA" }}>
+                <Feather name={uploadMsg.ok ? "check-circle" : "alert-circle"} size={15} color={uploadMsg.ok ? C.tint : "#DC2626"} style={{ marginTop: 1 }} />
+                <Text style={{ flex: 1, fontSize: 12, fontFamily: "Inter_500Medium", color: uploadMsg.ok ? C.tint : "#DC2626" }}>{uploadMsg.text}</Text>
+              </View>
+            )}
+            <Pressable onPress={handleUpload} disabled={uploading} style={({ pressed }) => ({ backgroundColor: C.tint, borderRadius: 14, height: 50, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, opacity: (pressed || uploading) ? 0.7 : 1 })}>
+              {uploading ? <ActivityIndicator color="#fff" size="small" /> : <Feather name="upload-cloud" size={17} color="#fff" />}
+              <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" }}>{uploading ? "Uploading & Extracting..." : "Upload Paper"}</Text>
             </Pressable>
           </View>
+        )}
 
-          <View style={{ gap: 8 }}>
-            <Text style={s(C).label}>Solution PDF (optional)</Text>
-            <Pressable onPress={() => pickFile(setSolFile)}
-              style={({ pressed }) => ({
-                flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.backgroundSecondary,
-                borderRadius: 12, padding: 12, borderWidth: 1.5, borderColor: solFile ? C.tint : C.border,
-                borderStyle: "dashed", opacity: pressed ? 0.7 : 1,
-              })}>
-              <Feather name={solFile ? "check-circle" : "file-text"} size={18} color={solFile ? C.tint : C.textMuted} />
-              <Text style={{ flex: 1, fontSize: 13, fontFamily: "Inter_500Medium", color: solFile ? C.tint : C.textMuted }} numberOfLines={1}>
-                {solFile ? solFile.name : "Tap to pick Solution PDF (optional)"}
-              </Text>
-              {solFile && <Pressable onPress={() => setSolFile(null)}><Feather name="x" size={15} color={C.textMuted} /></Pressable>}
-            </Pressable>
-          </View>
+        {/* Papers list */}
+        <View style={{ paddingHorizontal: 16, gap: 10 }}>
+          <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: C.textMuted, marginBottom: 4 }}>
+            {papers.length} paper{papers.length !== 1 ? "s" : ""} total
+          </Text>
+          {papers.length === 0
+            ? (
+              <View style={{ alignItems: "center", paddingVertical: 40 }}>
+                <Text style={{ fontSize: 36, marginBottom: 12 }}>📄</Text>
+                <Text style={{ fontSize: 16, fontFamily: "Inter_600SemiBold", color: C.textMuted }}>No papers yet</Text>
+                <Text style={{ fontSize: 13, color: C.textMuted, marginTop: 4 }}>Upload a PDF or generate AI papers above</Text>
+              </View>
+            )
+            : papers.map(p => {
+              const qCount = Array.isArray(p.sections) ? p.sections.reduce((acc: number, sec: any) => acc + (sec.questions?.length ?? 0), 0) : 0;
+              const dc = DIFF_COLORS[p.difficulty] ?? { bg: C.backgroundSecondary, fg: C.textMuted };
+              const genStatusBadge = p.generationStatus === "done" ? { label: "✅ Done", bg: "#F0FDF4", fg: "#16A34A" }
+                : p.generationStatus === "failed" ? { label: "❌ Failed", bg: "#FEF2F2", fg: "#DC2626" }
+                : p.generatedBy ? { label: "⏳ Pending", bg: "#FFFBEB", fg: "#D97706" } : null;
+              const isRegening = regenId === p.id;
 
-          {/* Upload result message */}
-          {uploadMsg && (
-            <View style={{ flexDirection: "row", gap: 8, backgroundColor: uploadMsg.ok ? C.successLight : "#FEF2F2", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: uploadMsg.ok ? C.tint + "50" : "#FECACA" }}>
-              <Feather name={uploadMsg.ok ? "check-circle" : "alert-circle"} size={15} color={uploadMsg.ok ? C.tint : "#DC2626"} style={{ marginTop: 1 }} />
-              <Text style={{ flex: 1, fontSize: 12, fontFamily: "Inter_500Medium", color: uploadMsg.ok ? C.tint : "#DC2626" }}>{uploadMsg.text}</Text>
-            </View>
-          )}
-
-          {/* Submit button */}
-          <Pressable
-            onPress={handleUpload}
-            disabled={uploading}
-            style={({ pressed }) => ({
-              backgroundColor: C.tint, borderRadius: 14, height: 50, alignItems: "center", justifyContent: "center",
-              flexDirection: "row", gap: 8, opacity: (pressed || uploading) ? 0.7 : 1,
-            })}
-          >
-            {uploading
-              ? <ActivityIndicator color="#fff" size="small" />
-              : <Feather name="upload-cloud" size={17} color="#fff" />
-            }
-            <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" }}>
-              {uploading ? "Uploading & Extracting..." : "Upload Paper"}
-            </Text>
-          </Pressable>
-        </View>
-      )}
-
-      {/* Papers list */}
-      <View style={{ paddingHorizontal: 16, gap: 10 }}>
-        <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: C.textMuted, marginBottom: 4 }}>
-          {papers.length} paper{papers.length !== 1 ? "s" : ""} uploaded
-        </Text>
-        {papers.length === 0
-          ? (
-            <View style={{ alignItems: "center", paddingVertical: 40 }}>
-              <Text style={{ fontSize: 36, marginBottom: 12 }}>📄</Text>
-              <Text style={{ fontSize: 16, fontFamily: "Inter_600SemiBold", color: C.textMuted }}>No papers yet</Text>
-              <Text style={{ fontSize: 13, color: C.textMuted, marginTop: 4 }}>Upload your first exam paper above</Text>
-            </View>
-          )
-          : papers.map(p => {
-            const qCount = Array.isArray(p.sections) ? p.sections.reduce((acc: number, sec: any) => acc + (sec.questions?.length ?? 0), 0) : 0;
-            const dc = DIFF_COLORS[p.difficulty] ?? { bg: C.backgroundSecondary, fg: C.textMuted };
-            return (
-              <View key={p.id} style={{ backgroundColor: C.surface, borderRadius: 16, borderWidth: 1, borderColor: C.border, padding: 14 }}>
-                <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: C.text }} numberOfLines={2}>{p.title}</Text>
-                    <Text style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>
-                      Class {p.class} · {p.board} · {p.subject}
-                    </Text>
-
-                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
-                      <View style={{ backgroundColor: dc.bg, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 }}>
-                        <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: dc.fg, textTransform: "capitalize" }}>{p.difficulty}</Text>
-                      </View>
-                      <View style={{ backgroundColor: C.backgroundSecondary, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 }}>
-                        <Text style={{ fontSize: 10, fontFamily: "Inter_500Medium", color: C.textMuted }}>{p.totalMarks}M · {p.duration}min</Text>
-                      </View>
-                      {qCount > 0 && (
-                        <View style={{ backgroundColor: "#EFF6FF", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 }}>
-                          <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: "#2563EB" }}>{qCount} Qs</Text>
+              return (
+                <View key={p.id} style={{ backgroundColor: C.surface, borderRadius: 16, borderWidth: 1, borderColor: C.border, padding: 14 }}>
+                  <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: C.text }} numberOfLines={2}>{p.title}</Text>
+                      <Text style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>Class {p.class} · {p.board} · {p.subject}</Text>
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                        <View style={{ backgroundColor: dc.bg, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 }}>
+                          <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: dc.fg, textTransform: "capitalize" }}>{p.difficulty}</Text>
                         </View>
-                      )}
-                      {p.attemptCount > 0 && (
-                        <View style={{ backgroundColor: "#F3E8FF", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 }}>
-                          <Text style={{ fontSize: 10, fontFamily: "Inter_500Medium", color: "#7C3AED" }}>{p.attemptCount} attempts</Text>
+                        <View style={{ backgroundColor: C.backgroundSecondary, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 }}>
+                          <Text style={{ fontSize: 10, fontFamily: "Inter_500Medium", color: C.textMuted }}>{p.totalMarks}M · {p.duration}min</Text>
                         </View>
-                      )}
+                        {qCount > 0 && (
+                          <View style={{ backgroundColor: "#EFF6FF", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 }}>
+                            <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: "#2563EB" }}>{qCount} Qs</Text>
+                          </View>
+                        )}
+                        {genStatusBadge && (
+                          <View style={{ backgroundColor: genStatusBadge.bg, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 }}>
+                            <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: genStatusBadge.fg }}>{genStatusBadge.label}</Text>
+                          </View>
+                        )}
+                      </View>
+                    </View>
+
+                    {/* Actions column */}
+                    <View style={{ gap: 5, alignItems: "flex-end" }}>
+                      <Pressable onPress={() => doDelete(p.id, p.title)} style={{ width: 30, height: 30, borderRadius: 8, backgroundColor: "#FEF2F2", alignItems: "center", justifyContent: "center" }}>
+                        <Feather name="trash-2" size={13} color="#DC2626" />
+                      </Pressable>
+                      <Pressable onPress={() => doToggleLock(p.id)} style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 7, backgroundColor: p.isLocked ? "#FFFBEB" : C.backgroundSecondary }}>
+                        <Text style={{ fontSize: 9, fontFamily: "Inter_700Bold", color: p.isLocked ? "#D97706" : C.textMuted }}>{p.isLocked ? "🔒 Pro" : "🔓 Free"}</Text>
+                      </Pressable>
+                      <Pressable onPress={() => doTogglePublish(p.id)} style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 7, backgroundColor: p.isPublished ? "#F0FDF4" : C.backgroundSecondary, borderWidth: 1, borderColor: p.isPublished ? "#16A34A40" : C.border }}>
+                        <Text style={{ fontSize: 9, fontFamily: "Inter_700Bold", color: p.isPublished ? "#16A34A" : C.textMuted }}>{p.isPublished ? "👁 Live" : "Hidden"}</Text>
+                      </Pressable>
                     </View>
                   </View>
 
-                  {/* Actions */}
-                  <View style={{ gap: 6, alignItems: "flex-end" }}>
-                    <Pressable
-                      onPress={() => doDelete(p.id, p.title)}
-                      style={{ width: 32, height: 32, borderRadius: 9, backgroundColor: "#FEF2F2", alignItems: "center", justifyContent: "center" }}
-                    >
-                      <Feather name="trash-2" size={14} color="#DC2626" />
+                  {/* Bottom row: Preview + Regen */}
+                  <View style={{ flexDirection: "row", gap: 8, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.borderLight }}>
+                    <Pressable onPress={() => setPreviewPaper(p)} style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: C.backgroundSecondary, borderRadius: 8, paddingVertical: 7 }}>
+                      <Feather name="eye" size={13} color={C.textMuted} />
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: C.textMuted }}>Preview</Text>
                     </Pressable>
-                    <Pressable
-                      onPress={() => doToggleLock(p.id)}
-                      style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: p.isLocked ? "#FFFBEB" : C.backgroundSecondary }}
-                    >
-                      <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: p.isLocked ? "#D97706" : C.textMuted }}>
-                        {p.isLocked ? "🔒 Pro" : "🔓 Free"}
-                      </Text>
-                    </Pressable>
+                    {p.generatedBy && (
+                      <Pressable onPress={() => doRegenerate(p)} disabled={isRegening} style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "#F3E8FF", borderRadius: 8, paddingVertical: 7, opacity: isRegening ? 0.6 : 1 }}>
+                        {isRegening ? <ActivityIndicator size="small" color="#7C3AED" /> : <Feather name="refresh-cw" size={13} color="#7C3AED" />}
+                        <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: "#7C3AED" }}>{isRegening ? "Regenerating..." : "Regenerate"}</Text>
+                      </Pressable>
+                    )}
                   </View>
                 </View>
-
-                {qCount === 0 && (
-                  <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: C.borderLight, flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <Feather name="alert-triangle" size={12} color="#D97706" />
-                    <Text style={{ fontSize: 11, color: "#D97706", fontFamily: "Inter_500Medium" }}>
-                      No questions extracted — paper may be image-based
-                    </Text>
-                  </View>
-                )}
-              </View>
-            );
-          })
-        }
-      </View>
-    </ScrollView>
+              );
+            })
+          }
+        </View>
+      </ScrollView>
+    </>
   );
 }
 

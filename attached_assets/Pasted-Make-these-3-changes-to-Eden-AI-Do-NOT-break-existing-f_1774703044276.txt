@@ -1,0 +1,100 @@
+Make these 3 changes to Eden AI. Do NOT break existing features.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. FIX ANDROID ICONS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+In app/_layout.tsx, add Feather font preloading:
+
+import { Feather } from "@expo/vector-icons";
+
+const [fontsLoaded, fontError] = useFonts({
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+  ...Feather.font,  // ADD THIS LINE
+});
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+2. GEMINI PAPER GENERATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Use GEMINI_API_KEY from env. Model: gemini-2.0-flash
+Endpoint: https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent
+
+exam_papers table already exists. Add columns if missing:
+- paperNumber (int), isPublished (boolean default false)
+- generationStatus ("pending"|"done"|"failed")
+- generatedBy (text)
+
+Admin API routes (protected: x-admin-phone: 7818093944):
+
+POST /api/admin/papers/generate-all
+- Loop: classes=[10,11,12], subjects=[Physics,Chemistry,Maths,Biology,English], papers=1-10 (150 total)
+- Skip where generationStatus="done"
+- 2 second delay between calls
+- Retry once on failure, then mark "failed"
+- Stream SSE progress: { current, total, message }
+- Papers 1-5: isLocked=false, 6-10: isLocked=true
+
+POST /api/admin/papers/generate-single
+Body: { class, subject, paperNumber }
+Regenerates one paper regardless of current status.
+
+GET /api/admin/papers/generation-status
+Returns done/failed/pending counts by subject.
+
+PATCH /api/admin/papers/:id/publish
+Toggle isPublished.
+
+Gemini prompt per paper:
+"Generate CBSE Class [X] [Subject] Predicted Paper [N] based on 2014-2024 PYQs.
+Class 10/12: Section A 20×1m, B 5×2m, C 6×3m, D 3×5m, E 3×4m. 80 marks 3hrs.
+Class 11: Section A 10×1m, B 5×2m, C 5×4m, D 2×5m. 60 marks 2.5hrs.
+Return ONLY valid JSON no markdown:
+{ sections:[{ name, totalMarks, questions:[{ qNo, type, question, options, correctAnswer, marks, topic, chapter }] }], solutions:[{ qNo, solution, keyPoints, marksBreakdown }] }"
+
+Strip markdown backticks before JSON.parse.
+Validate sections array exists before saving.
+
+Admin panel Papers tab — add:
+- "Generate All Papers" button with live progress bar "45/150"
+- Status badge per paper: ✅ Done | ❌ Failed | ⏳ Pending
+- Published toggle per paper (click to show/hide from students)
+- Regenerate button per paper
+- Preview modal showing full paper
+
+Student Papers tab — only show:
+isPublished=true AND (isLocked=false OR student.plan="paid")
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+3. CAREER OPTIONS FEATURE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Add a "Career Paths" section on the home screen
+shown only to logged-in students.
+
+Class 10 students see:
+"After Class 10, you can prepare for:"
+- Science Stream → JEE (Engineering), NEET (Medical), NDA (Defence)
+- Commerce Stream → CA Foundation, BBA, Hotel Management
+- Arts Stream → CLAT (Law), Mass Communication, Design (NID/NIFT)
+- General → SSC CGL, Banking (IBPS), Railway (RRB)
+
+Class 11 students see:
+"Based on your stream, start preparing for:"
+- If subject includes Physics/Maths → JEE Main & Advanced, NDA
+- If subject includes Biology → NEET UG, AIIMS
+- Commerce → CA Foundation, IPMAT (IIM)
+- Arts → CLAT, CUET, DU Entrance
+
+Class 12 students see:
+"Your board exam is your gateway to:"
+- Same as Class 11 but with urgency messaging
+- "Boards in [X months] — then these exams open up"
+
+UI: horizontal scrollable cards, each card shows:
+- Exam name + emoji icon
+- One-line description
+- "Learn More" button (for now just shows an Alert with brief info)
+
+Add this section between "This Week" stats and "Needs Attention"
+on the home screen.
