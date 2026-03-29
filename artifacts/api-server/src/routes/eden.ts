@@ -314,7 +314,7 @@ router.post("/admin/students/:id/downgrade", async (req, res) => {
 router.post("/students/:id/doubt-sessions", async (req, res) => {
   try {
     const studentId = parseInt(req.params.id);
-    const { subject, question, conversationHistory = [] } = req.body;
+    const { subject: subjectHint, question, conversationHistory = [] } = req.body;
 
     const [student] = await db.select().from(studentsTable).where(eq(studentsTable.id, studentId));
     const cls = student?.class ?? "8";
@@ -325,10 +325,14 @@ router.post("/students/:id/doubt-sessions", async (req, res) => {
     res.setHeader("X-Accel-Buffering", "no");
     res.flushHeaders();
 
+    const subjectLine = subjectHint
+      ? `Subject: ${subjectHint}\nClass ${cls} context: ${getClassContext(cls, subjectHint)}`
+      : `Auto-detect the subject from the student's question. You can assist with any Class ${cls} ${board} NCERT subject (Physics, Chemistry, Maths, Biology, English, Social Science, Economics, History, Geography, Accountancy, etc.).`;
+
     const systemPrompt = `You are Eden, a warm and encouraging AI tutor for a Class ${cls} ${board} student in India.
 Your role is to use the Socratic method — guide the student to discover the answer themselves through questions, NOT by giving the answer directly.
 
-Class ${cls} context: ${getClassContext(cls, subject)}
+${subjectLine}
 
 Rules:
 1. NEVER give the direct answer — always guide with questions
@@ -338,10 +342,8 @@ Rules:
 5. Use relatable examples from everyday Indian life (cricket, food, festivals, etc.)
 6. If the student is stuck, offer a small hint but still frame it as a question
 7. Be encouraging — celebrate small wins, never make the student feel bad
-8. Responses should be 2-4 sentences maximum
-9. Occasionally reference specific Class ${cls} ${board} chapters or concepts when relevant
-
-Subject: ${subject}`;
+8. Responses should be 2-4 sentences maximum — use **bold** for key terms, bullet points for steps
+9. Occasionally reference specific Class ${cls} ${board} chapters or concepts when relevant`;
 
     const messages = [
       { role: "system" as const, content: systemPrompt },
@@ -370,12 +372,12 @@ Subject: ${subject}`;
 
     await db.insert(doubtSessionsTable).values({
       studentId,
-      subject,
+      subject: subjectHint ?? "General",
       topic: question.slice(0, 100),
       questionsCount: 1,
     });
 
-    logAiActivity(studentId, "doubt", subject, question.slice(0, 80), question, fullContent);
+    logAiActivity(studentId, "doubt", subjectHint ?? "General", question.slice(0, 80), question, fullContent);
 
     const currentStudents = await db.select().from(studentsTable).where(eq(studentsTable.id, studentId));
     if (currentStudents[0]) {

@@ -1,5 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import { fetch as expoFetch } from "expo/fetch";
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import {
   Animated,
@@ -130,7 +131,7 @@ export default function PlannerScreen() {
   const scrollRef = useRef<ScrollView>(null);
   const chatInputRef = useRef<TextInput>(null);
 
-  useEffect(() => { fetchPlan(); }, [student]);
+  useEffect(() => { fetchPlan(); }, [student?.id]);
 
   async function fetchPlan() {
     if (!student) return;
@@ -216,9 +217,9 @@ export default function PlannerScreen() {
 
     try {
       const history = newHistory.slice(-12).map(m => ({ role: m.role, content: m.content }));
-      const response = await fetch(`${getApiUrl()}api/eden/students/${student.id}/strategy-chat`, {
+      const response = await expoFetch(`${getApiUrl()}api/eden/students/${student.id}/strategy-chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
         body: JSON.stringify({ messages: history.slice(0, -1), userMessage: userMsg }),
       });
 
@@ -227,26 +228,28 @@ export default function PlannerScreen() {
       if (!reader) throw new Error("No stream");
 
       let fullText = "";
+      let buffer = "";
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        const chunk = decoder.decode(value);
-        for (const line of chunk.split("\n")) {
-          if (line.startsWith("data: ")) {
-            try {
-              const data = JSON.parse(line.slice(6));
-              if (data.text) {
-                fullText += data.text;
-                setMessages(prev => {
-                  const updated = [...prev];
-                  updated[updated.length - 1] = { ...updated[updated.length - 1], content: fullText };
-                  return updated;
-                });
-                scrollRef.current?.scrollToEnd({ animated: true });
-              }
-              if (data.done || data.error) break;
-            } catch {}
-          }
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const data = JSON.parse(line.slice(6));
+            if (data.done || data.error) continue;
+            if (data.text) {
+              fullText += data.text;
+              setMessages(prev => {
+                const updated = [...prev];
+                updated[updated.length - 1] = { ...updated[updated.length - 1], content: fullText };
+                return updated;
+              });
+              scrollRef.current?.scrollToEnd({ animated: true });
+            }
+          } catch {}
         }
       }
     } catch {

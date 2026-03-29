@@ -10,8 +10,8 @@ import {
   TextInput,
   View,
 } from "react-native";
+import Markdown from "react-native-markdown-display";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
-import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useStudent } from "@/context/StudentContext";
@@ -26,7 +26,6 @@ type Message = {
   content: string;
 };
 
-const SUBJECTS = ["Mathematics", "Physics", "Chemistry", "Biology", "English", "Accountancy", "Economics", "History", "Geography", "Computer Science"];
 let msgCounter = 0;
 function makeId() { return `m-${Date.now()}-${++msgCounter}`; }
 
@@ -44,6 +43,18 @@ function TypingDots({ C }: { C: any }) {
 
 function MessageBubble({ msg, C }: { msg: Message; C: any }) {
   const isUser = msg.role === "user";
+
+  const mdStyles = {
+    body: { color: C.text, fontFamily: "Inter_400Regular", fontSize: 15, lineHeight: 22 },
+    strong: { fontFamily: "Inter_700Bold", color: C.text },
+    em: { fontFamily: "Inter_400Regular", fontStyle: "italic" as const, color: C.text },
+    bullet_list: { marginTop: 4, marginBottom: 4 },
+    list_item: { flexDirection: "row" as const, marginBottom: 2 },
+    paragraph: { marginTop: 0, marginBottom: 2, color: C.text },
+    code_inline: { backgroundColor: C.backgroundSecondary, paddingHorizontal: 4, borderRadius: 4, fontFamily: "Inter_400Regular", color: C.tint, fontSize: 13 },
+    fence: { backgroundColor: C.backgroundSecondary, padding: 8, borderRadius: 8, fontFamily: "Inter_400Regular", fontSize: 13, color: C.textSecondary },
+  };
+
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-end", paddingHorizontal: 16, paddingVertical: 4, gap: 8, justifyContent: isUser ? "flex-end" : "flex-start" }}>
       {!isUser && (
@@ -56,8 +67,8 @@ function MessageBubble({ msg, C }: { msg: Message; C: any }) {
           <Text style={{ fontSize: 15, lineHeight: 22, fontFamily: "Inter_400Regular", color: "#fff" }}>{msg.content}</Text>
         </View>
       ) : (
-        <GlassCard intensity={25} borderRadius={18} style={{ maxWidth: "78%", paddingHorizontal: 14, paddingVertical: 11, borderBottomLeftRadius: 4 }}>
-          <Text style={{ fontSize: 15, lineHeight: 22, fontFamily: "Inter_400Regular", color: C.text }}>{msg.content}</Text>
+        <GlassCard intensity={25} borderRadius={18} style={{ maxWidth: "82%", paddingHorizontal: 14, paddingVertical: 11, borderBottomLeftRadius: 4 }}>
+          <Markdown style={mdStyles as any}>{msg.content}</Markdown>
         </GlassCard>
       )}
     </View>
@@ -73,12 +84,11 @@ export default function ChatScreen() {
   const [messages, setMessages] = useState<Message[]>([{
     id: makeId(),
     role: "eden",
-    content: "Hi! I'm Eden. I help you learn by asking guiding questions, not giving direct answers. Which subject would you like to explore today?",
+    content: "Hi! I'm **Eden**. I help you learn by asking guiding questions, not giving direct answers.\n\nAsk me anything — Maths, Physics, Chemistry, Biology, English or any other subject!",
   }]);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [showTyping, setShowTyping] = useState(false);
-  const [selectedSubject, setSelectedSubject] = useState("Mathematics");
 
   const botPad = Platform.OS === "web" ? 34 : insets.bottom;
   const topPad = Platform.OS === "web" ? 67 : insets.top;
@@ -106,7 +116,6 @@ export default function ChatScreen() {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
         body: JSON.stringify({
-          subject: selectedSubject,
           question: text,
           conversationHistory: [...history, { role: "user", content: text }],
         }),
@@ -151,7 +160,7 @@ export default function ChatScreen() {
           } catch {}
         }
       }
-    } catch (e) {
+    } catch {
       setShowTyping(false);
       setMessages(prev => [...prev, { id: makeId(), role: "eden", content: "Sorry, I couldn't connect right now. Please try again." }]);
     } finally {
@@ -164,7 +173,7 @@ export default function ChatScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.background }}>
-      {/* Header — glassmorphism */}
+      {/* Header */}
       <GlassCard borderRadius={0} borderWidth={0} style={{ paddingTop: topPad + 10, paddingHorizontal: 20, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: C.border }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, flex: 1 }}>
           <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.successLight, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: C.tint + "40" }}>
@@ -172,37 +181,11 @@ export default function ChatScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: C.text }}>Eden AI</Text>
-            <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.textMuted }}>Socratic study companion</Text>
+            <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.textMuted }}>Socratic study companion · any subject</Text>
           </View>
           <ProfileAvatar size={36} onLight />
         </View>
       </GlassCard>
-
-      {/* Subject selector */}
-      <View style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: C.surface }}>
-        <FlatList
-          horizontal
-          data={SUBJECTS}
-          keyExtractor={i => i}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
-          renderItem={({ item }) => (
-            <SpringButton
-              scaleDown={0.9}
-              style={{
-                paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, borderWidth: 1,
-                backgroundColor: selectedSubject === item ? C.tint : C.backgroundSecondary,
-                borderColor: selectedSubject === item ? C.tint : C.border,
-              }}
-              onPress={() => setSelectedSubject(item)}
-            >
-              <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: selectedSubject === item ? "#fff" : C.textSecondary }}>
-                {item}
-              </Text>
-            </SpringButton>
-          )}
-        />
-      </View>
 
       {/* Messages + Input */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={0}>
@@ -218,7 +201,7 @@ export default function ChatScreen() {
           style={{ backgroundColor: C.background }}
         />
 
-        {/* Input bar — glassmorphism */}
+        {/* Input bar */}
         <GlassCard borderRadius={0} borderWidth={0} intensity={30} style={{ flexDirection: "row", alignItems: "flex-end", paddingHorizontal: 16, paddingTop: 10, paddingBottom: botPad + 12, borderTopWidth: 1, borderTopColor: C.border, gap: 10 }}>
           <View style={{ flex: 1 }}>
             <TextInput
@@ -239,7 +222,7 @@ export default function ChatScreen() {
               }}
               value={input}
               onChangeText={setInput}
-              placeholder={`Ask about ${selectedSubject}...`}
+              placeholder="Ask Eden anything..."
               placeholderTextColor={C.textMuted}
               multiline
               maxLength={500}
@@ -263,3 +246,5 @@ export default function ChatScreen() {
     </View>
   );
 }
+
+const styles = StyleSheet.create({});
