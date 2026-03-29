@@ -128,6 +128,7 @@ export default function PlannerScreen() {
   const [messages, setMessages] = useState<StrategyMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
+  const [applying, setApplying] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const chatInputRef = useRef<TextInput>(null);
 
@@ -201,6 +202,53 @@ export default function PlannerScreen() {
         body: JSON.stringify({ completed }),
       });
     } catch {}
+  }
+
+  async function applyStrategy() {
+    if (!student || messages.length === 0 || applying || isStreaming) return;
+    setApplying(true);
+    const history = messages.map(m => ({ role: m.role, content: m.content }));
+    try {
+      const res = await fetch(`${getApiUrl()}api/eden/students/${student.id}/study-plan/apply-strategy`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversationHistory: history }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Failed");
+
+      const { added = [], clashes = [], overloaded = [], message: msg } = data;
+
+      let resultText = "";
+      if (msg && added.length === 0) {
+        resultText = `ℹ️ ${msg}`;
+      } else {
+        if (added.length > 0) {
+          resultText += `✅ **${added.length} task${added.length > 1 ? "s" : ""} added to your plan:**\n${added.map((t: any) => `• ${t.subject} – ${t.topic} (${t.date}, ${t.durationMinutes} min)`).join("\n")}\n\n`;
+        }
+        if (clashes.length > 0) {
+          resultText += `⚠️ **${clashes.length} skipped (already in plan):**\n${clashes.map((c: string) => `• ${c}`).join("\n")}\n\n`;
+        }
+        if (overloaded.length > 0) {
+          resultText += `🚨 **${overloaded.length} skipped (daily time limit exceeded):**\n${overloaded.map((o: string) => `• ${o}`).join("\n")}\n\nConsider spreading these tasks across more days or increasing your daily study hours.`;
+        }
+        if (!resultText) resultText = "ℹ️ No specific tasks were found in this conversation yet. Keep chatting to get a day-by-day plan!";
+      }
+
+      setMessages(prev => [...prev, { role: "assistant", content: resultText.trim(), ts: Date.now() }]);
+      scrollRef.current?.scrollToEnd({ animated: true });
+
+      if (added.length > 0 && data.plan) {
+        setPlan(data.plan);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setShowConfetti(true);
+      }
+    } catch (e: any) {
+      setMessages(prev => [...prev, { role: "assistant", content: `❌ Could not apply the plan: ${e?.message ?? "Unknown error"}. Please try again.`, ts: Date.now() }]);
+    } finally {
+      setApplying(false);
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+    }
   }
 
   const sendStrategyMessage = useCallback(async (text: string) => {
@@ -505,32 +553,56 @@ export default function PlannerScreen() {
               <Text style={{ fontSize: 17, fontFamily: "Inter_700Bold", color: C.text }}>AI Study Assistant</Text>
               <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.textMuted }}>Adjust your plan, ask for strategies</Text>
             </View>
-            <View style={{ flexDirection: "row", gap: 10 }}>
+            <View style={{ flexDirection: "row", gap: 8 }}>
               {messages.length > 0 && (
-                <Pressable
-                  onPress={() => {
-                    if (Platform.OS === "web") {
-                      if (!window.confirm("Clear this conversation?")) return;
+                <>
+                  <Pressable
+                    onPress={applyStrategy}
+                    disabled={applying || isStreaming}
+                    hitSlop={8}
+                    style={({ pressed }) => ({
+                      opacity: applying || isStreaming ? 0.5 : pressed ? 0.8 : 1,
+                      paddingHorizontal: 10,
+                      paddingVertical: 8,
+                      borderRadius: 10,
+                      backgroundColor: C.tint,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 5,
+                    })}
+                  >
+                    {applying
+                      ? <ActivityIndicator size="small" color="#fff" />
+                      : <Feather name="check-circle" size={14} color="#fff" />
                     }
-                    setMessages([]);
-                    setChatInput("");
-                  }}
-                  hitSlop={8}
-                  style={({ pressed }) => ({
-                    opacity: pressed ? 0.6 : 1,
-                    padding: 8,
-                    borderRadius: 10,
-                    backgroundColor: C.backgroundSecondary,
-                    borderWidth: 1,
-                    borderColor: C.border,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 4,
-                  })}
-                >
-                  <Feather name="rotate-ccw" size={14} color={C.textMuted} />
-                  <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: C.textMuted }}>Clear</Text>
-                </Pressable>
+                    <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#fff" }}>
+                      {applying ? "Applying..." : "Apply to Plan"}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      if (Platform.OS === "web") {
+                        if (!window.confirm("Clear this conversation?")) return;
+                      }
+                      setMessages([]);
+                      setChatInput("");
+                    }}
+                    hitSlop={8}
+                    style={({ pressed }) => ({
+                      opacity: pressed ? 0.6 : 1,
+                      width: 36,
+                      height: 36,
+                      borderRadius: 10,
+                      backgroundColor: C.backgroundSecondary,
+                      borderWidth: 1,
+                      borderColor: C.border,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    })}
+                  >
+                    <Feather name="rotate-ccw" size={14} color={C.textMuted} />
+                  </Pressable>
+                </>
               )}
               <Pressable
                 onPress={() => setShowChat(false)}

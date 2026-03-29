@@ -537,6 +537,147 @@ router.patch("/students/:id/study-plan/days/:dayIndex", async (req, res) => {
   }
 });
 
+// Apply strategy chat plan to the student's study plan
+router.post("/students/:id/study-plan/apply-strategy", async (req, res) => {
+  try {
+    const studentId = parseInt(req.params.id);
+    const { conversationHistory = [] } = req.body;
+
+    if (!conversationHistory.length) {
+      return res.status(400).json({ error: "No conversation to apply." });
+    }
+
+    const [student] = await db.select().from(studentsTable).where(eq(studentsTable.id, studentId));
+    if (!student) return res.status(404).json({ error: "Student not found" });
+
+    // Fetch existing plan
+    const [existingPlan] = await db.select().from(studyPlansTable).where(eq(studyPlansTable.studentId, studentId));
+
+    const today = new Date().toISOString().split("T")[0];
+    const existingDays: Array<{ date: string; subject: string; topic: string; tip?: string; durationMinutes: number; completed: boolean }> =
+      Array.isArray(existingPlan?.days) ? existingPlan.days as any[] : [];
+
+    // Derive the daily limit from existing plan (default 2h)
+    const dailyLimitMinutes = existingDays.length > 0
+      ? (existingDays[0].durationMinutes ?? 120)
+      : 120;
+
+    // Use AI to extract structured tasks from the conversation
+    const extractPrompt = `You are a study plan parser. Read this strategy chat conversation and extract all specific, actionable study tasks that were recommended.
+
+For each task, output:
+- date: YYYY-MM-DD (today is ${today}; if the AI said "Day 1" use today, "Day 2" use tomorrow, etc. If it said a specific date use that)
+- subject: the subject name (e.g. "Physics", "Maths", "Chemistry")
+- topic: the specific topic or chapter (e.g. "Newton's Laws of Motion", "Quadratic Equations")
+- tip: a short study tip (max 8 words), or ""
+- durationMinutes: estimated study duration in minutes (default 60 if not specified)
+
+Return ONLY valid JSON in this exact format:
+{"tasks":[{"date":"YYYY-MM-DD","subject":"Physics","topic":"Laws of Motion","tip":"Focus on applications","durationMinutes":60}]}
+
+If no specific tasks or schedule was discussed, return: {"tasks":[]}
+
+CONVERSATION:
+${conversationHistory.map((m: { role: string; content: string }) => `${m.role === "user" ? "Student" : "AI"}: ${m.content}`).join("\n\n")}`;
+
+    let extractedTasks: Array<{ date: string; subject: string; topic: string; tip: string; durationMinutes: number }> = [];
+    try {
+      const aiResp = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [{ role: "user", content: extractPrompt }],
+        max_tokens: 1000,
+        temperature: 0.1,
+        response_format: { type: "json_object" },
+      });
+      const raw = aiResp.choices[0]?.message?.content ?? "{}";
+      const parsed = JSON.parse(raw);
+      extractedTasks = Array.isArray(parsed.tasks) ? parsed.tasks : [];
+    } catch (e) {
+      console.error("[apply-strategy] extraction failed", e);
+      return res.status(500).json({ error: "Could not extract tasks from conversation." });
+    }
+
+    if (extractedTasks.length === 0) {
+      return res.json({ added: [], clashes: [], overloaded: [], message: "No specific tasks were found in the conversation. Keep chatting with the AI to get a concrete plan!", plan: existingPlan ?? null });
+    }
+
+    // Validate and deduplicate tasks
+    const added: typeof existingDays = [];
+    const clashes: string[] = [];
+    const overloaded: string[] = [];
+
+    // Build a map of date → total duration so far (existing + newly added in this batch)
+    const dateMinutes: Record<string, number> = {};
+    for (const day of existingDays) {
+      if (!day.completed) {
+        dateMinutes[day.date] = (dateMinutes[day.date] ?? 0) + (day.durationMinutes ?? 0);
+      }
+    }
+
+    for (const task of extractedTasks) {
+      const taskDate = task.date;
+      if (!taskDate || taskDate < today) continue; // skip past dates
+
+      // Clash check: same subject + topic already in existing or just-added
+      const allDaysSoFar = [...existingDays, ...added];
+      const hasClash = allDaysSoFar.some(
+        d => d.date === taskDate && d.subject === task.subject &&
+          d.topic.toLowerCase().includes(task.topic.toLowerCase().split(" ")[0])
+      );
+      if (hasClash) {
+        clashes.push(`${task.subject} – "${task.topic}" on ${taskDate} (already in plan)`);
+        continue;
+      }
+
+      // Overload check: total minutes on that date would exceed limit
+      const currentMinutes = dateMinutes[taskDate] ?? 0;
+      if (currentMinutes + task.durationMinutes > dailyLimitMinutes) {
+        overloaded.push(`${task.subject} – "${task.topic}" on ${taskDate} (would exceed your ${dailyLimitMinutes / 60}h daily limit)`);
+        continue;
+      }
+
+      // Add the task
+      dateMinutes[taskDate] = currentMinutes + task.durationMinutes;
+      added.push({
+        date: taskDate,
+        subject: task.subject,
+        topic: task.topic,
+        tip: task.tip || undefined,
+        durationMinutes: task.durationMinutes,
+        completed: false,
+      });
+    }
+
+    // Persist: merge into existing plan (sorted by date)
+    let updatedPlan = existingPlan;
+    if (added.length > 0) {
+      const mergedDays = [...existingDays, ...added].sort((a, b) => a.date.localeCompare(b.date));
+
+      if (existingPlan) {
+        const [p] = await db.update(studyPlansTable)
+          .set({ days: mergedDays })
+          .where(eq(studyPlansTable.id, existingPlan.id))
+          .returning();
+        updatedPlan = p;
+      } else {
+        // No plan yet — create one from strategy
+        const [p] = await db.insert(studyPlansTable).values({
+          studentId,
+          days: mergedDays,
+          examDate: null,
+          targetSubject: added[0]?.subject ?? null,
+        }).returning();
+        updatedPlan = p;
+      }
+    }
+
+    return res.json({ added, clashes, overloaded, plan: updatedPlan });
+  } catch (err) {
+    console.error("[apply-strategy]", err);
+    return res.status(500).json({ error: "Failed to apply strategy." });
+  }
+});
+
 // Get progress
 router.get("/students/:id/progress", async (req, res) => {
   try {
