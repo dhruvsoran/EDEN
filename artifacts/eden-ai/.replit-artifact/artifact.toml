@@ -24,4 +24,9 @@ BASE_PATH = "/"
 
 [services.production]
 build = ["pnpm", "--filter", "@workspace/eden-ai", "run", "build"]
-run = ["pnpm", "--filter", "@workspace/eden-ai", "run", "serve"]
+serve = "static"
+publicDir = "artifacts/eden-ai/dist"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
