@@ -689,15 +689,24 @@ router.get("/students/:id/progress", async (req, res) => {
     const notes = await db.select().from(smartNotesTable).where(eq(smartNotesTable.studentId, studentId));
 
     const subjects = ["Maths", "Science", "English", "Hindi", "Social Science"];
+    // In the /students/:id/progress route
+    // Replace this entire subjectPerformance block:
+
     const subjectPerformance = subjects.map((subject) => {
       const subjectSessions = recentSessions.filter(s => s.subject === subject);
+      const subjectNotes = notes.filter(n => n.subject === subject);
       const doubtsCount = subjectSessions.length;
-      const score = Math.min(100, 40 + doubtsCount * 10);
+      const notesCount = subjectNotes.length;
+
+      // Score based on actual activity — starts at 0
+      const score = Math.min(100, (doubtsCount * 15) + (notesCount * 10));
+
       return {
         subject,
-        status: score >= 70 ? "strong" : score >= 40 ? "needs_work" : "urgent",
+        status: score >= 70 ? "strong" : score >= 30 ? "needs_work" : "urgent",
         studyMinutesThisWeek: doubtsCount * 20,
         doubtsAsked: doubtsCount,
+        notesCreated: notesCount,
         score,
       };
     });
