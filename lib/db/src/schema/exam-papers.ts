@@ -21,6 +21,11 @@ export const examPapersTable = pgTable("exam_papers", {
   solutionPdfUrl: text("solution_pdf_url"),
   uploadedBy: text("uploaded_by"),
   uploadedAt: timestamp("uploaded_at").defaultNow().notNull(),
+  examType: text("exam_type"),
+  isPredicted: boolean("is_predicted").notNull().default(false),
+  predictedForYear: integer("predicted_for_year"),
+  accuracyScore: integer("accuracy_score"),
+  weightageProfile: jsonb("weightage_profile"),
 });
 
 export type ExamPaper = typeof examPapersTable.$inferSelect;

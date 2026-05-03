@@ -32,9 +32,13 @@ interface Paper {
   isLocked: boolean;
   questionCount: number;
   uploadedAt: string;
+  isPredicted?: boolean;
+  examType?: string;
+  predictedForYear?: number;
 }
 
 const SUBJECTS = ["All", "Mathematics", "Physics", "Chemistry", "Biology", "English", "History", "Geography", "Economics", "Accountancy", "Business Studies", "Computer Science"];
+const EXAM_FILTERS = ["All", "Board", "JEE", "NEET"];
 
 const DIFFICULTY_COLOR: Record<string, string> = {
   easy: "#22C55E",
@@ -51,6 +55,7 @@ export default function PapersScreen() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("All");
+  const [selectedExamFilter, setSelectedExamFilter] = useState("All");
   const [refreshing, setRefreshing] = useState(false);
 
   const { data: papers = [], isLoading, refetch } = useQuery<Paper[]>({
@@ -67,6 +72,18 @@ export default function PapersScreen() {
   const filtered = papers.filter(p => {
     if (selectedSubject !== "All" && p.subject.toLowerCase() !== selectedSubject.toLowerCase()) return false;
     if (searchQuery && !p.title.toLowerCase().includes(searchQuery.toLowerCase()) && !p.subject.toLowerCase().includes(searchQuery.toLowerCase())) return false;
+    if (selectedExamFilter === "Board") {
+      if (!p.examType?.startsWith("CBSE") && !p.isPredicted) return p.board === "CBSE" || p.board === "ICSE" || p.board === "State Board";
+      if (p.isPredicted) return p.examType?.startsWith("CBSE");
+    }
+    if (selectedExamFilter === "JEE") {
+      if (!p.isPredicted) return false;
+      return p.examType?.startsWith("JEE");
+    }
+    if (selectedExamFilter === "NEET") {
+      if (!p.isPredicted) return false;
+      return p.examType === "NEET";
+    }
     return true;
   });
 
@@ -112,6 +129,33 @@ export default function PapersScreen() {
           )}
         </View>
       </View>
+
+      {/* Exam type filter */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ flexGrow: 0, borderBottomWidth: 0.5, borderBottomColor: C.border }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 8, gap: 8 }}
+      >
+        {EXAM_FILTERS.map(f => (
+          <Pressable
+            key={f}
+            onPress={() => setSelectedExamFilter(f)}
+            style={{
+              paddingHorizontal: 14,
+              paddingVertical: 6,
+              borderRadius: 20,
+              backgroundColor: selectedExamFilter === f ? "#7C3AED" : C.card,
+              borderWidth: 1,
+              borderColor: selectedExamFilter === f ? "#7C3AED" : C.border,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: selectedExamFilter === f ? "#fff" : C.textSecondary }}>
+              {f === "All" ? "All Exams" : f}
+            </Text>
+          </Pressable>
+        ))}
+      </ScrollView>
 
       {/* Subject filter */}
       <ScrollView
@@ -185,9 +229,24 @@ function PaperCard({ paper, C, studentPlan }: { paper: Paper; C: any; studentPla
         borderRadius: 16,
         padding: 16,
         borderWidth: 1,
-        borderColor: paper.isLocked && !isAccessible ? "#F59E0B30" : C.border,
+        borderColor: paper.isPredicted ? "#EAB30830" : paper.isLocked && !isAccessible ? "#F59E0B30" : C.border,
       }}
     >
+      {/* Predicted badge */}
+      {paper.isPredicted && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#EAB30820", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, borderWidth: 1, borderColor: "#EAB30840" }}>
+            <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#B45309" }}>✦ Predicted</Text>
+            {paper.examType && (
+              <Text style={{ fontSize: 10, fontFamily: "Inter_500Medium", color: "#B45309" }}>· {paper.examType}</Text>
+            )}
+            {paper.predictedForYear && (
+              <Text style={{ fontSize: 10, fontFamily: "Inter_500Medium", color: "#B45309" }}>{paper.predictedForYear}</Text>
+            )}
+          </View>
+        </View>
+      )}
+
       {/* Top row */}
       <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 10 }}>
         <View style={{ flex: 1, marginRight: 12 }}>
@@ -201,8 +260,8 @@ function PaperCard({ paper, C, studentPlan }: { paper: Paper; C: any; studentPla
             <Feather name="lock" size={18} color="#F59E0B" />
           </View>
         ) : (
-          <View style={{ backgroundColor: C.tint + "15", borderRadius: 8, padding: 8 }}>
-            <Feather name="file-text" size={18} color={C.tint} />
+          <View style={{ backgroundColor: paper.isPredicted ? "#EAB30815" : C.tint + "15", borderRadius: 8, padding: 8 }}>
+            <Feather name={paper.isPredicted ? "star" : "file-text"} size={18} color={paper.isPredicted ? "#B45309" : C.tint} />
           </View>
         )}
       </View>

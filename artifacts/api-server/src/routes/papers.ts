@@ -74,6 +74,9 @@ router.get("/papers", async (req, res) => {
       isLocked: p.isLocked,
       questionCount: Array.isArray((p.sections as any)) ? (p.sections as any[]).reduce((acc: number, s: any) => acc + (s.questions?.length ?? 0), 0) : 0,
       uploadedAt: p.uploadedAt,
+      isPredicted: p.isPredicted ?? false,
+      examType: p.examType ?? null,
+      predictedForYear: p.predictedForYear ?? null,
     })));
   } catch (err) {
     return res.status(500).json({ error: "Failed to get papers" });
@@ -875,6 +878,287 @@ adminRouter.patch("/papers/:id/publish", requireAdmin, async (req, res) => {
     return res.json(updated);
   } catch {
     return res.status(500).json({ error: "Failed to toggle publish" });
+  }
+});
+
+// ─── AI PREDICTION PIPELINE ───────────────────────────────────────────────────
+
+// POST /api/admin/papers/predict  (SSE streaming — use fetch() with ReadableStream on client)
+adminRouter.post("/papers/predict", requireAdmin, async (req, res): Promise<void> => {
+  const { examType, subject, targetYear } = req.body as { examType: string; subject: string; targetYear: number };
+  if (!examType || !subject || !targetYear) {
+    res.status(400).json({ error: "examType, subject, and targetYear are required" });
+    return;
+  }
+
+  const year = parseInt(String(targetYear));
+  if (isNaN(year)) {
+    res.status(400).json({ error: "targetYear must be a number" });
+    return;
+  }
+
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+
+  const send = (obj: object) => {
+    try { res.write(`data: ${JSON.stringify(obj)}\n\n`); } catch {}
+  };
+
+  try {
+    const { EXAM_CONFIGS, getSubjectSections, getSubjectTotalMarks } = await import("../lib/examConfigs.js");
+    const config = EXAM_CONFIGS[examType];
+    if (!config) {
+      send({ type: "error", message: `Unknown exam type: ${examType}` });
+      res.end();
+      return;
+    }
+
+    const subjectSections = getSubjectSections(examType, subject);
+    const subjectTotalMarks = getSubjectTotalMarks(examType, subject);
+
+    // ── Agents 1, 2, 3 run in parallel ────────────────────────────────────
+    send({ type: "agent_start", agent: "frequency", label: "Frequency Analyzer" });
+    send({ type: "agent_start", agent: "difficulty", label: "Difficulty Distributor" });
+    send({ type: "agent_start", agent: "trend", label: "Trend Detector" });
+
+    const freqPrompt = `You are an expert exam analyst. Analyze 10 years (${year - 10} to ${year - 1}) of ${examType} ${subject} past papers.
+
+Return a JSON object with chapter names as keys and their frequency percentage (how often they appear) as values.
+Example: {"Electrostatics": 85, "Current Electricity": 90, "Optics": 70}
+
+Focus on chapters most likely to appear in ${year}. Include all major chapters.
+Return ONLY valid JSON, no markdown.`;
+
+    const diffPrompt = `Analyze the difficulty distribution of ${examType} ${subject} papers from ${year - 10} to ${year - 1}.
+
+For each chapter, describe whether it typically appears in easy, medium, or hard questions, and which chapters consistently appear in high-value questions.
+
+Respond as JSON: {"chapterDifficulty": {"Chapter Name": "easy|medium|hard"}, "highValueChapters": ["Ch1", "Ch2"]}
+Return ONLY valid JSON.`;
+
+    const trendPrompt = `Compare ${examType} ${subject} paper trends: last 3 years (${year - 3} to ${year - 1}) vs previous 7 years (${year - 10} to ${year - 4}).
+
+Identify topics rising in prominence, topics declining, and new question styles emerging in recent years.
+
+Return JSON: {"rising": ["Topic1", "Topic2"], "falling": ["Topic3"], "newStyles": ["Style1"]}
+Return ONLY valid JSON.`;
+
+    function parseGeminiJson(resp: { text?: string | null }): any {
+      const raw = sanitizeJsonString((resp.text ?? "").replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim());
+      return JSON.parse(raw);
+    }
+
+    const [freqResult, diffResult, trendResult] = await Promise.all([
+      ai.models.generateContent({ model: GEMINI_MODEL, contents: [{ role: "user", parts: [{ text: freqPrompt }] }], config: { temperature: 0.3, maxOutputTokens: 2048, thinkingConfig: { thinkingBudget: 0 } } })
+        .then(parseGeminiJson).catch(() => null),
+      ai.models.generateContent({ model: GEMINI_MODEL, contents: [{ role: "user", parts: [{ text: diffPrompt }] }], config: { temperature: 0.3, maxOutputTokens: 2048, thinkingConfig: { thinkingBudget: 0 } } })
+        .then(parseGeminiJson).catch(() => null),
+      ai.models.generateContent({ model: GEMINI_MODEL, contents: [{ role: "user", parts: [{ text: trendPrompt }] }], config: { temperature: 0.3, maxOutputTokens: 2048, thinkingConfig: { thinkingBudget: 0 } } })
+        .then(parseGeminiJson).catch(() => null),
+    ]);
+
+    let weightageProfile: Record<string, number> = {};
+    let freqAnalysis = "";
+    if (freqResult) {
+      weightageProfile = freqResult;
+      freqAnalysis = JSON.stringify(freqResult);
+      const topChapters = Object.entries(freqResult).sort((a: any, b: any) => b[1] - a[1]).slice(0, 5).map(([ch]) => ch).join(", ");
+      send({ type: "agent_done", agent: "frequency", summary: `Top chapters: ${topChapters}` });
+    } else {
+      send({ type: "agent_error", agent: "frequency", error: "Analysis unavailable" });
+      freqAnalysis = `Top chapters in ${examType} ${subject} appear regularly.`;
+    }
+
+    let diffAnalysis = "";
+    if (diffResult) {
+      diffAnalysis = JSON.stringify(diffResult);
+      const hvChaps = (diffResult.highValueChapters ?? []).slice(0, 3).join(", ");
+      send({ type: "agent_done", agent: "difficulty", summary: `High-value chapters: ${hvChaps}` });
+    } else {
+      send({ type: "agent_error", agent: "difficulty", error: "Analysis unavailable" });
+      diffAnalysis = "Standard difficulty distribution applies.";
+    }
+
+    let trendAnalysis = "";
+    if (trendResult) {
+      trendAnalysis = JSON.stringify(trendResult);
+      const rising = (trendResult.rising ?? []).slice(0, 3).join(", ");
+      send({ type: "agent_done", agent: "trend", summary: `Rising topics: ${rising}` });
+    } else {
+      send({ type: "agent_error", agent: "trend", error: "Analysis unavailable" });
+      trendAnalysis = "Stable trends observed.";
+    }
+
+    // ── Query prior backtest feedback (feedback loop) ──────────────────────
+    const priorPredictions = await db
+      .select()
+      .from(examPapersTable)
+      .where(eq(examPapersTable.examType, examType));
+    const priorFeedback = priorPredictions
+      .filter(p => p.isPredicted && p.subject === subject && typeof p.accuracyScore === "number")
+      .sort((a, b) => (b.predictedForYear ?? 0) - (a.predictedForYear ?? 0))
+      .slice(0, 3);
+    const feedbackBlock = priorFeedback.length > 0
+      ? `\nPRIOR PREDICTION ACCURACY FEEDBACK (incorporate lessons to improve this paper):\n${priorFeedback.map(p =>
+          `- ${p.predictedForYear} paper scored ${p.accuracyScore}/100. Top weighted chapters: ${JSON.stringify(p.weightageProfile ?? {})}`
+        ).join("\n")}`
+      : "";
+
+    // ── Agent 4: Paper Generator ───────────────────────────────────────────
+    send({ type: "agent_start", agent: "generator", label: "Paper Generator" });
+
+    const sectionDesc = subjectSections.map(s =>
+      `- ${s.name}: ${s.questionCount} ${s.type} questions × ${s.marksPerQuestion} marks = ${s.totalMarks} marks${s.negativeMarks ? ` (${s.negativeMarks} negative marking)` : ""}`
+    ).join("\n");
+
+    const genPrompt = `You are an expert ${examType} ${subject} paper setter with 20 years of experience.
+
+EXAM: ${config.label} — ${subject} section — ${year}
+SUBJECT TOTAL MARKS: ${subjectTotalMarks}
+DURATION: ${config.subjectDuration} minutes
+
+PAPER STRUCTURE (generate ONLY ${subject} questions):
+${sectionDesc}
+
+ANALYSIS FROM AI AGENTS:
+1. Chapter Frequency (last 10 years): ${freqAnalysis.slice(0, 1000)}
+2. Difficulty Distribution: ${diffAnalysis.slice(0, 800)}
+3. Recent Trends: ${trendAnalysis.slice(0, 800)}${feedbackBlock}
+
+INSTRUCTIONS:
+- Generate ONLY ${subject} questions for the ${year} predicted paper
+- Heavily weight chapters with high frequency scores
+- Include rising trend topics
+- Follow the EXACT section structure above with the exact question counts
+- For MCQ: provide 4 options labeled (A)-(D) and set correctAnswer
+- For integer type: set correctAnswer to the expected numeric value as a string
+- Questions must be original, accurate, and exam-quality
+
+Return ONLY valid JSON:
+{
+  "sections": [
+    {
+      "name": "Section A",
+      "totalMarks": ${subjectSections[0]?.totalMarks ?? 0},
+      "questions": [
+        {
+          "qNo": 1,
+          "type": "mcq",
+          "question": "Full question text",
+          "options": ["(A) ...", "(B) ...", "(C) ...", "(D) ..."],
+          "correctAnswer": "(A) ...",
+          "marks": ${subjectSections[0]?.marksPerQuestion ?? 4},
+          "topic": "Topic name",
+          "chapter": "Chapter name"
+        }
+      ]
+    }
+  ]
+}`;
+
+    const genResp = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: [{ role: "user", parts: [{ text: genPrompt }] }],
+      config: { temperature: 0.7, maxOutputTokens: 8192, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } },
+    });
+
+    let genRaw = (genResp.text ?? "").replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim();
+    const genParsed = JSON.parse(sanitizeJsonString(genRaw));
+    if (!Array.isArray(genParsed.sections) || genParsed.sections.length === 0) {
+      throw new Error("Generator produced invalid paper structure");
+    }
+
+    const sections = genParsed.sections;
+    const totalQs = sections.reduce((a: number, s: any) => a + (s.questions?.length ?? 0), 0);
+    send({ type: "agent_done", agent: "generator", summary: `Generated ${totalQs} questions across ${sections.length} sections` });
+
+    // Save to DB
+    const title = `${config.label} — ${subject} ${year} Predicted Paper`;
+    const [saved] = await db.insert(examPapersTable).values({
+      class: "12",
+      subject,
+      board: examType.startsWith("CBSE") ? "CBSE" : examType,
+      title,
+      totalMarks: subjectTotalMarks,
+      duration: config.subjectDuration,
+      difficulty: "hard",
+      sections,
+      solutions: [],
+      isLocked: false,
+      isPublished: true,
+      generationStatus: "done",
+      generatedBy: GEMINI_MODEL,
+      uploadedBy: "prediction-lab",
+      examType,
+      isPredicted: true,
+      predictedForYear: year,
+      weightageProfile,
+    }).returning();
+
+    send({ type: "complete", paper: saved });
+    res.end();
+  } catch (e: any) {
+    console.error("[predict]", e);
+    send({ type: "error", message: e?.message ?? "Prediction failed" });
+    res.end();
+  }
+});
+
+// POST /api/admin/papers/:id/backtest
+adminRouter.post("/papers/:id/backtest", requireAdmin, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) return res.status(400).json({ error: "Invalid paper id" });
+
+    const [paper] = await db.select().from(examPapersTable).where(eq(examPapersTable.id, id));
+    if (!paper) return res.status(404).json({ error: "Paper not found" });
+    if (!paper.isPredicted) return res.status(400).json({ error: "Paper is not a predicted paper" });
+
+    const sections = Array.isArray(paper.sections) ? paper.sections as any[] : [];
+    const questionSample = sections.flatMap((s: any) => (s.questions ?? []).slice(0, 5)).slice(0, 15);
+    const sampleText = questionSample.map((q: any) => `Q${q.qNo}: ${q.question} (Chapter: ${q.chapter ?? "N/A"})`).join("\n");
+
+    const backtestPrompt = `You are an expert exam analyst with knowledge of Indian competitive exam papers.
+
+PREDICTED PAPER DETAILS:
+- Exam: ${paper.examType} — ${paper.subject} — ${paper.predictedForYear}
+- Total Questions: ${sections.reduce((a: number, s: any) => a + (s.questions?.length ?? 0), 0)}
+- Sections: ${sections.map((s: any) => s.name).join(", ")}
+
+SAMPLE QUESTIONS FROM THE PREDICTED PAPER:
+${sampleText}
+
+TASK: Compare this predicted paper semantically against the actual ${paper.examType} ${paper.subject} paper that was held in ${paper.predictedForYear}.
+
+Evaluate:
+1. Did the chapters predicted actually appear in the real paper?
+2. Was the difficulty level prediction accurate?
+3. Were the trending topics correctly identified?
+4. Overall structural accuracy (section format, marks distribution)
+
+Score the prediction accuracy from 0 to 100 and explain the main hits and misses.
+
+Return ONLY valid JSON:
+{"score": <0-100>, "reasoning": "<2-3 sentence explanation of hits and misses>"}`;
+
+    const btResp = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: [{ role: "user", parts: [{ text: backtestPrompt }] }],
+      config: { temperature: 0.3, maxOutputTokens: 1024, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } },
+    });
+
+    let btRaw = (btResp.text ?? "").replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim();
+    const btResult = JSON.parse(sanitizeJsonString(btRaw));
+    const score = Math.max(0, Math.min(100, parseInt(btResult.score ?? "50")));
+    const reasoning = btResult.reasoning ?? "Backtest completed.";
+
+    await db.update(examPapersTable).set({ accuracyScore: score }).where(eq(examPapersTable.id, id));
+
+    return res.json({ score, reasoning });
+  } catch (e: any) {
+    console.error("[backtest]", e);
+    return res.status(500).json({ error: `Backtest failed: ${e?.message ?? "Unknown error"}` });
   }
 });
 

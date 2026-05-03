@@ -14,6 +14,10 @@ interface Paper {
   isLocked: boolean;
   attemptCount?: number;
   uploadedAt: string;
+  examType?: string;
+  isPredicted?: boolean;
+  predictedForYear?: number;
+  accuracyScore?: number;
 }
 
 const DIFF_BADGE: Record<string, string> = {
@@ -175,48 +179,70 @@ export default function Papers() {
           <table className="w-full text-sm">
             <thead className="bg-muted/40">
               <tr>
-                {["Paper", "Class", "Board", "Marks", "Duration", "Difficulty", "Attempts", "Status", "Actions"].map(h => (
+                {["Paper", "Exam Type", "Class", "Board", "Marks", "Duration", "Difficulty", "Attempts", "Status", "Actions"].map(h => (
                   <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {papers.map((p, i) => (
-                <tr key={p.id} className={`border-t border-border ${i % 2 === 0 ? "" : "bg-muted/20"} hover:bg-muted/40 transition-colors`}>
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-foreground">{p.title}</div>
-                    <div className="text-xs text-muted-foreground">{p.subject}</div>
-                  </td>
-                  <td className="px-4 py-3 text-foreground">Class {p.class}</td>
-                  <td className="px-4 py-3 text-foreground">{p.board}</td>
-                  <td className="px-4 py-3 text-foreground">{p.totalMarks}</td>
-                  <td className="px-4 py-3 text-foreground">{p.duration}m</td>
-                  <td className="px-4 py-3">
-                    <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold capitalize ${DIFF_BADGE[p.difficulty] ?? "bg-gray-100 text-gray-700"}`}>{p.difficulty}</span>
-                  </td>
-                  <td className="px-4 py-3 text-foreground">{p.attemptCount ?? 0}</td>
-                  <td className="px-4 py-3">
-                    <button
-                      onClick={() => toggleLock.mutate(p.id)}
-                      className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium cursor-pointer transition-colors ${p.isLocked ? "bg-yellow-100 text-yellow-700 hover:bg-yellow-200" : "bg-green-100 text-green-700 hover:bg-green-200"}`}
-                    >
-                      {p.isLocked ? "🔒 Locked" : "🔓 Free"}
-                    </button>
-                  </td>
-                  <td className="px-4 py-3">
-                    <button
-                      onClick={() => {
-                        if (window.confirm(`Delete "${p.title}"? This will also delete all student attempts.`)) {
-                          deletePaper.mutate(p.id);
-                        }
-                      }}
-                      className="text-destructive hover:underline text-xs font-medium"
-                    >
-                      Delete
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {papers.map((p, i) => {
+                const accuracyBadge = p.accuracyScore != null
+                  ? p.accuracyScore >= 70 ? { bg: "bg-green-100 text-green-700", label: `${p.accuracyScore}%` }
+                  : p.accuracyScore >= 50 ? { bg: "bg-yellow-100 text-yellow-700", label: `${p.accuracyScore}%` }
+                  : { bg: "bg-red-100 text-red-700", label: `${p.accuracyScore}%` }
+                  : null;
+                return (
+                  <tr key={p.id} className={`border-t border-border ${i % 2 === 0 ? "" : "bg-muted/20"} hover:bg-muted/40 transition-colors`}>
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-foreground flex items-center gap-2 flex-wrap">
+                        {p.title}
+                        {p.isPredicted && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-purple-100 text-purple-700">✦ Predicted</span>
+                        )}
+                        {accuracyBadge && (
+                          <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${accuracyBadge.bg}`}>{accuracyBadge.label}</span>
+                        )}
+                      </div>
+                      <div className="text-xs text-muted-foreground">{p.subject}</div>
+                    </td>
+                    <td className="px-4 py-3 text-foreground">
+                      {p.examType ? (
+                        <span className="text-xs font-medium text-primary">{p.examType}</span>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-foreground">Class {p.class}</td>
+                    <td className="px-4 py-3 text-foreground">{p.board}</td>
+                    <td className="px-4 py-3 text-foreground">{p.totalMarks}</td>
+                    <td className="px-4 py-3 text-foreground">{p.duration}m</td>
+                    <td className="px-4 py-3">
+                      <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold capitalize ${DIFF_BADGE[p.difficulty] ?? "bg-gray-100 text-gray-700"}`}>{p.difficulty}</span>
+                    </td>
+                    <td className="px-4 py-3 text-foreground">{p.attemptCount ?? 0}</td>
+                    <td className="px-4 py-3">
+                      <button
+                        onClick={() => toggleLock.mutate(p.id)}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium cursor-pointer transition-colors ${p.isLocked ? "bg-yellow-100 text-yellow-700 hover:bg-yellow-200" : "bg-green-100 text-green-700 hover:bg-green-200"}`}
+                      >
+                        {p.isLocked ? "🔒 Locked" : "🔓 Free"}
+                      </button>
+                    </td>
+                    <td className="px-4 py-3">
+                      <button
+                        onClick={() => {
+                          if (window.confirm(`Delete "${p.title}"? This will also delete all student attempts.`)) {
+                            deletePaper.mutate(p.id);
+                          }
+                        }}
+                        className="text-destructive hover:underline text-xs font-medium"
+                      >
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
