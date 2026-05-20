@@ -5,6 +5,7 @@ import React, { useEffect, useState, useRef, useCallback } from "react";
 import {
   Animated,
   KeyboardAvoidingView,
+  LayoutChangeEvent,
   Modal,
   Platform,
   Pressable,
@@ -129,8 +130,12 @@ export default function PlannerScreen() {
   const [chatInput, setChatInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [applying, setApplying] = useState(false);
+  const [modalHeaderHeight, setModalHeaderHeight] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
   const chatInputRef = useRef<TextInput>(null);
+  const onModalHeaderLayout = useCallback((e: LayoutChangeEvent) => {
+    setModalHeaderHeight(e.nativeEvent.layout.height);
+  }, []);
 
   useEffect(() => { fetchPlan(); }, [student?.id]);
 
@@ -536,16 +541,19 @@ export default function PlannerScreen() {
       >
         <View style={{ flex: 1, backgroundColor: C.background }}>
           {/* Modal Header */}
-          <View style={{
-            paddingTop: Platform.OS === "ios" ? 20 : 32,
-            paddingHorizontal: 20,
-            paddingBottom: 14,
-            backgroundColor: C.surface,
-            borderBottomWidth: 0.5,
-            borderBottomColor: C.border,
-            flexDirection: "row",
-            alignItems: "center",
-          }}>
+          <View
+            onLayout={onModalHeaderLayout}
+            style={{
+              paddingTop: Platform.OS === "ios" ? 20 : 32,
+              paddingHorizontal: 20,
+              paddingBottom: 14,
+              backgroundColor: C.surface,
+              borderBottomWidth: 0.5,
+              borderBottomColor: C.border,
+              flexDirection: "row",
+              alignItems: "center",
+            }}
+          >
             <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: C.tint + "20", alignItems: "center", justifyContent: "center", marginRight: 10 }}>
               <Feather name="compass" size={18} color={C.tint} />
             </View>
@@ -625,6 +633,7 @@ export default function PlannerScreen() {
           <KeyboardAvoidingView
             style={{ flex: 1 }}
             behavior={Platform.OS === "ios" ? "padding" : undefined}
+            keyboardVerticalOffset={modalHeaderHeight}
           >
             <ScrollView
               ref={scrollRef}

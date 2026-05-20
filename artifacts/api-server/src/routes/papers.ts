@@ -275,6 +275,97 @@ router.get("/exam-attempts", async (req, res) => {
   }
 });
 
+// GET /api/eden/exam-attempts/:id/analytics
+router.get("/exam-attempts/:id/analytics", async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) return res.status(400).json({ error: "Invalid attempt id" });
+
+    const [attempt] = await db.select().from(examAttemptsTable).where(eq(examAttemptsTable.id, id));
+    if (!attempt) return res.status(404).json({ error: "Attempt not found" });
+
+    const [paper] = await db.select().from(examPapersTable).where(eq(examPapersTable.id, attempt.paperId));
+    if (!paper) return res.status(404).json({ error: "Paper not found" });
+
+    const sections: any[] = Array.isArray(paper.sections) ? paper.sections as any[] : [];
+    const solutions: any[] = Array.isArray(paper.solutions) ? paper.solutions as any[] : [];
+    const solutionMap: Record<string | number, any> = {};
+    for (const sol of solutions) solutionMap[sol.qNo] = sol;
+
+    const studentAnswers: Record<string | number, string> = (attempt.answers as any) ?? {};
+
+    const sectionBreakdown: Record<string, { correct: number; total: number; scored: number; maxMarks: number; accuracy: number }> = {};
+    const topicStats: Record<string, { correct: number; total: number; subject: string }> = {};
+
+    for (const section of sections) {
+      const secName = section.name ?? "Section";
+      sectionBreakdown[secName] = { correct: 0, total: 0, scored: 0, maxMarks: 0, accuracy: 0 };
+      for (const q of (section.questions ?? [])) {
+        const qMarks = q.marks ?? 1;
+        sectionBreakdown[secName].total++;
+        sectionBreakdown[secName].maxMarks += qMarks;
+        const topic = q.topic ?? q.chapter ?? "General";
+        if (!topicStats[topic]) topicStats[topic] = { correct: 0, total: 0, subject: paper.subject };
+        topicStats[topic].total++;
+
+        const studentAnswer = studentAnswers[q.qNo];
+        const correctAnswer = solutionMap[q.qNo]?.correctAnswer ?? q.correctAnswer;
+
+        if (q.type === "mcq") {
+          const isCorrect = correctAnswer && studentAnswer &&
+            String(studentAnswer).trim().toLowerCase() === String(correctAnswer).trim().toLowerCase();
+          if (isCorrect) {
+            sectionBreakdown[secName].correct++;
+            sectionBreakdown[secName].scored += qMarks;
+            topicStats[topic].correct++;
+          }
+        } else {
+          if (studentAnswer) {
+            sectionBreakdown[secName].correct++;
+            sectionBreakdown[secName].scored += qMarks;
+            topicStats[topic].correct++;
+          }
+        }
+      }
+      const tot = sectionBreakdown[secName].total;
+      sectionBreakdown[secName].accuracy = tot > 0 ? Math.round((sectionBreakdown[secName].correct / tot) * 100) : 0;
+    }
+
+    const weakTopics = Object.entries(topicStats)
+      .map(([topic, stats]) => ({
+        topic,
+        subject: paper.subject,
+        correct: stats.correct,
+        total: stats.total,
+        missed: stats.total - stats.correct,
+        accuracy: stats.total > 0 ? Math.round((stats.correct / stats.total) * 100) : 0,
+      }))
+      .filter(t => t.accuracy < 70)
+      .sort((a, b) => a.accuracy - b.accuracy)
+      .slice(0, 6);
+
+    const strongTopics = Object.entries(topicStats)
+      .map(([topic, stats]) => ({
+        topic,
+        accuracy: stats.total > 0 ? Math.round((stats.correct / stats.total) * 100) : 0,
+      }))
+      .filter(t => t.accuracy >= 70)
+      .sort((a, b) => b.accuracy - a.accuracy)
+      .slice(0, 4);
+
+    return res.json({
+      sectionBreakdown,
+      weakTopics,
+      strongTopics,
+      subject: paper.subject,
+      paperTitle: paper.title,
+    });
+  } catch (err) {
+    console.error("[analytics]", err);
+    return res.status(500).json({ error: "Failed to compute analytics" });
+  }
+});
+
 export const studentPapersRouter = router;
 
 // ─── ADMIN PAPERS ─────────────────────────────────────────────────────────────

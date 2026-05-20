@@ -9,6 +9,7 @@ import {
   Platform,
   ActivityIndicator,
   Animated,
+  LayoutChangeEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
@@ -75,14 +76,18 @@ export default function StrategyScreen() {
   const C = useColors();
   const insets = useSafeAreaInsets();
   const { student } = useStudent();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
   const botPad = Platform.OS === "web" ? 34 : insets.bottom;
 
+  const [headerHeight, setHeaderHeight] = useState(0);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
+
+  const onHeaderLayout = useCallback((e: LayoutChangeEvent) => {
+    setHeaderHeight(e.nativeEvent.layout.height);
+  }, []);
 
   const clearChat = useCallback(() => {
     if (Platform.OS === "web") {
@@ -168,8 +173,8 @@ export default function StrategyScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.background }}>
-      {/* Header */}
-      <View style={{ paddingTop: topPad, paddingHorizontal: 20, paddingBottom: 12, backgroundColor: C.surface, borderBottomWidth: 0.5, borderBottomColor: C.border }}>
+      {/* Header — measured so KAV offset is accurate */}
+      <View onLayout={onHeaderLayout} style={{ paddingHorizontal: 20, paddingBottom: 12, backgroundColor: C.surface, borderBottomWidth: 0.5, borderBottomColor: C.border }}>
         <View style={{ flexDirection: "row", alignItems: "center" }}>
           <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: C.tint + "20", alignItems: "center", justifyContent: "center", marginRight: 10 }}>
             <Feather name="compass" size={18} color={C.tint} />
@@ -204,7 +209,7 @@ export default function StrategyScreen() {
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={0}
+        keyboardVerticalOffset={headerHeight}
       >
         <ScrollView
           ref={scrollRef}
@@ -212,7 +217,7 @@ export default function StrategyScreen() {
           contentContainerStyle={{ padding: 16, paddingBottom: 24, flexGrow: 1 }}
           onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
           showsVerticalScrollIndicator={false}
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode="interactive"
         >
           {messages.length === 0 && (
             <View style={{ flex: 1, paddingTop: 20 }}>
@@ -305,7 +310,9 @@ export default function StrategyScreen() {
             placeholder="Ask about your study strategy..."
             placeholderTextColor={C.textMuted}
             multiline
-            onSubmitEditing={() => sendMessage(input)}
+            returnKeyType="send"
+            blurOnSubmit={false}
+            onSubmitEditing={() => { sendMessage(input); }}
           />
           <Pressable
             onPress={() => sendMessage(input)}

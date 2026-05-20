@@ -537,6 +537,68 @@ router.patch("/students/:id/study-plan/days/:dayIndex", async (req, res) => {
   }
 });
 
+// Add weak topics from exam results to existing study plan
+router.post("/students/:id/study-plan/add-weak-topics", async (req, res) => {
+  try {
+    const studentId = parseInt(req.params.id);
+    const { weakTopics = [], subject = "General" } = req.body;
+
+    if (!weakTopics.length) return res.status(400).json({ error: "No weak topics provided." });
+
+    const [planRow] = await db.select().from(studyPlansTable).where(eq(studyPlansTable.studentId, studentId));
+    if (!planRow) return res.status(404).json({ error: "No study plan found. Create a plan first from the Planner tab." });
+
+    const days: any[] = Array.isArray(planRow.days) ? [...planRow.days] : [];
+    const today = new Date().toISOString().split("T")[0];
+    const DAILY_LIMIT_MINUTES = 180;
+    const added: any[] = [];
+
+    for (const wt of weakTopics) {
+      const topicLabel = wt.topic ?? "Unknown Topic";
+      const topicSubject = wt.subject ?? subject;
+
+      const isDuplicate = days.some(d =>
+        d.topic?.includes(`Revision: ${topicLabel}`) || d.topic === `Revision: ${topicLabel}`
+      );
+      if (isDuplicate) continue;
+
+      const targetDay = days.find(d => {
+        if (d.date < today || d.completed) return false;
+        const dayTotal = days
+          .filter(x => x.date === d.date)
+          .reduce((acc: number, x: any) => acc + (x.durationMinutes ?? 0), 0);
+        return dayTotal + 30 <= DAILY_LIMIT_MINUTES;
+      });
+
+      if (!targetDay) continue;
+
+      const newTask = {
+        date: targetDay.date,
+        subject: topicSubject,
+        topic: `Revision: ${topicLabel}`,
+        tip: `Weak area from recent exam — practice more questions on this topic.`,
+        durationMinutes: 30,
+        completed: false,
+      };
+      days.push(newTask);
+      added.push(newTask);
+    }
+
+    days.sort((a, b) => a.date.localeCompare(b.date));
+
+    const [updated] = await db
+      .update(studyPlansTable)
+      .set({ days })
+      .where(eq(studyPlansTable.studentId, studentId))
+      .returning();
+
+    return res.json({ plan: updated, added, skipped: weakTopics.length - added.length });
+  } catch (err) {
+    console.error("[add-weak-topics]", err);
+    return res.status(500).json({ error: "Failed to add weak topics to plan" });
+  }
+});
+
 // Apply strategy chat plan to the student's study plan
 router.post("/students/:id/study-plan/apply-strategy", async (req, res) => {
   try {
