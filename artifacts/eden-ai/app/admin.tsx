@@ -39,7 +39,7 @@ async function adminFetch(path: string, options?: RequestInit) {
   return res.json();
 }
 
-type Tab = "dashboard" | "papers" | "students" | "guests" | "logs";
+type Tab = "dashboard" | "papers" | "students" | "blogs" | "guests" | "logs";
 
 // ─── Dashboard Tab ───────────────────────────────────────────────────────────
 function DashboardTab({ C }: { C: any }) {
@@ -1046,6 +1046,220 @@ function LogsTab({ C }: { C: any }) {
   );
 }
 
+// ─── Blogs Tab ────────────────────────────────────────────────────────────────
+const BLOG_EMPTY = { title: "", content: "", excerpt: "", author: "Eden Team", tags: "" };
+
+function BlogsTab({ C }: { C: any }) {
+  const [blogs, setBlogs] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState(BLOG_EMPTY);
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState<{ text: string; ok: boolean } | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const data = await adminFetch("/blogs");
+      setBlogs(data);
+    } catch (e) { console.error(e); }
+    finally { setLoading(false); setRefreshing(false); }
+  }, []);
+
+  useEffect(() => { load(); }, []);
+
+  async function handleCreate() {
+    if (!form.title.trim() || !form.content.trim()) {
+      setSaveMsg({ text: "Title and Content are required.", ok: false }); return;
+    }
+    setSaving(true); setSaveMsg(null);
+    try {
+      await adminFetch("/blogs", { method: "POST", body: JSON.stringify(form) });
+      setForm(BLOG_EMPTY);
+      setShowForm(false);
+      load();
+    } catch (e: any) {
+      setSaveMsg({ text: e.message ?? "Failed to publish", ok: false });
+    } finally { setSaving(false); }
+  }
+
+  async function togglePublish(id: number, current: boolean) {
+    try {
+      await adminFetch(`/blogs/${id}`, { method: "PATCH", body: JSON.stringify({ isPublished: !current }) });
+      setBlogs(prev => prev.map(b => b.id === id ? { ...b, isPublished: !current } : b));
+    } catch (e: any) {
+      if (Platform.OS === "web") window.alert(e.message); else Alert.alert("Error", e.message);
+    }
+  }
+
+  async function doDelete(id: number, title: string) {
+    const proceed = async () => {
+      try {
+        await adminFetch(`/blogs/${id}`, { method: "DELETE" });
+        setBlogs(prev => prev.filter(b => b.id !== id));
+      } catch (e: any) {
+        if (Platform.OS === "web") window.alert(e.message); else Alert.alert("Error", e.message);
+      }
+    };
+    if (Platform.OS === "web") { if (window.confirm(`Delete "${title}"?`)) proceed(); }
+    else Alert.alert("Delete Blog", `Delete "${title}"?`, [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: proceed }]);
+  }
+
+  if (loading) return <ActivityIndicator style={{ marginTop: 40 }} color={C.tint} />;
+
+  return (
+    <ScrollView
+      contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 12 }}
+      showsVerticalScrollIndicator={false}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={C.tint} />}
+    >
+      {/* Create button */}
+      <Pressable
+        onPress={() => { setShowForm(!showForm); setSaveMsg(null); }}
+        style={({ pressed }) => ({
+          backgroundColor: showForm ? C.backgroundSecondary : C.tint,
+          borderRadius: 14, height: 48, alignItems: "center", justifyContent: "center",
+          flexDirection: "row", gap: 8, opacity: pressed ? 0.8 : 1,
+        })}
+      >
+        <Feather name={showForm ? "x" : "edit-3"} size={16} color={showForm ? C.textMuted : "#fff"} />
+        <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: showForm ? C.textMuted : "#fff" }}>
+          {showForm ? "Cancel" : "Write New Blog"}
+        </Text>
+      </Pressable>
+
+      {/* Create form */}
+      {showForm && (
+        <View style={{ backgroundColor: C.surface, borderRadius: 16, borderWidth: 1, borderColor: C.border, padding: 16, gap: 12 }}>
+          <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: C.text }}>New Blog Post</Text>
+
+          <View style={{ gap: 6 }}>
+            <Text style={s(C).label}>Title *</Text>
+            <TextInput
+              style={s(C).input}
+              value={form.title}
+              onChangeText={v => setForm(f => ({ ...f, title: v }))}
+              placeholder="e.g. Top 5 Tips to Score 90+ in Physics"
+              placeholderTextColor={C.textMuted}
+            />
+          </View>
+
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <View style={{ flex: 1, gap: 6 }}>
+              <Text style={s(C).label}>Author</Text>
+              <TextInput
+                style={s(C).input}
+                value={form.author}
+                onChangeText={v => setForm(f => ({ ...f, author: v }))}
+                placeholder="Eden Team"
+                placeholderTextColor={C.textMuted}
+              />
+            </View>
+            <View style={{ flex: 1, gap: 6 }}>
+              <Text style={s(C).label}>Tags (comma-separated)</Text>
+              <TextInput
+                style={s(C).input}
+                value={form.tags}
+                onChangeText={v => setForm(f => ({ ...f, tags: v }))}
+                placeholder="Physics, JEE"
+                placeholderTextColor={C.textMuted}
+              />
+            </View>
+          </View>
+
+          <View style={{ gap: 6 }}>
+            <Text style={s(C).label}>Short Excerpt</Text>
+            <TextInput
+              style={s(C).input}
+              value={form.excerpt}
+              onChangeText={v => setForm(f => ({ ...f, excerpt: v }))}
+              placeholder="One-line summary shown in the blog list"
+              placeholderTextColor={C.textMuted}
+            />
+          </View>
+
+          <View style={{ gap: 6 }}>
+            <Text style={s(C).label}>Content * (Markdown supported)</Text>
+            <TextInput
+              style={[s(C).input, { height: 180, paddingTop: 12, textAlignVertical: "top" }]}
+              value={form.content}
+              onChangeText={v => setForm(f => ({ ...f, content: v }))}
+              placeholder={"## Introduction\n\nWrite your blog post here.\n\n- Tip 1\n- Tip 2\n\n## Section 2\n\nMore content..."}
+              placeholderTextColor={C.textMuted}
+              multiline
+              numberOfLines={8}
+            />
+          </View>
+
+          {saveMsg && (
+            <View style={{ flexDirection: "row", gap: 8, backgroundColor: saveMsg.ok ? C.successLight : "#FEF2F2", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: saveMsg.ok ? C.tint + "50" : "#FECACA" }}>
+              <Feather name={saveMsg.ok ? "check-circle" : "alert-circle"} size={15} color={saveMsg.ok ? C.tint : "#DC2626"} style={{ marginTop: 1 }} />
+              <Text style={{ flex: 1, fontSize: 12, fontFamily: "Inter_500Medium", color: saveMsg.ok ? C.tint : "#DC2626" }}>{saveMsg.text}</Text>
+            </View>
+          )}
+
+          <Pressable
+            onPress={handleCreate}
+            disabled={saving}
+            style={({ pressed }) => ({ backgroundColor: C.tint, borderRadius: 14, height: 50, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, opacity: (pressed || saving) ? 0.7 : 1 })}
+          >
+            {saving ? <ActivityIndicator color="#fff" size="small" /> : <Feather name="send" size={16} color="#fff" />}
+            <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" }}>{saving ? "Publishing..." : "Publish Blog"}</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {/* Blog list */}
+      {blogs.length === 0 ? (
+        <View style={{ alignItems: "center", paddingVertical: 40 }}>
+          <Text style={{ fontSize: 36, marginBottom: 12 }}>📝</Text>
+          <Text style={{ fontSize: 16, fontFamily: "Inter_600SemiBold", color: C.textMuted }}>No blogs yet</Text>
+          <Text style={{ fontSize: 13, color: C.textMuted, marginTop: 4 }}>Tap "Write New Blog" to get started</Text>
+        </View>
+      ) : blogs.map(blog => (
+        <View key={blog.id} style={{ backgroundColor: C.surface, borderRadius: 16, borderWidth: 1, borderColor: C.border, padding: 14 }}>
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: C.text }} numberOfLines={2}>{blog.title}</Text>
+              {blog.excerpt ? <Text style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }} numberOfLines={1}>{blog.excerpt}</Text> : null}
+              <View style={{ flexDirection: "row", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+                <View style={{ backgroundColor: blog.isPublished ? C.successLight : C.backgroundSecondary, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 }}>
+                  <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: blog.isPublished ? C.tint : C.textMuted }}>
+                    {blog.isPublished ? "✓ Published" : "Hidden"}
+                  </Text>
+                </View>
+                {blog.tags ? (
+                  <View style={{ backgroundColor: "#F3E8FF", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 }}>
+                    <Text style={{ fontSize: 10, fontFamily: "Inter_500Medium", color: "#7C3AED" }} numberOfLines={1}>{blog.tags}</Text>
+                  </View>
+                ) : null}
+                <Text style={{ fontSize: 10, color: C.textMuted, alignSelf: "center" }}>
+                  ✍️ {blog.author}
+                </Text>
+              </View>
+            </View>
+            <Pressable onPress={() => doDelete(blog.id, blog.title)} style={{ width: 30, height: 30, borderRadius: 8, backgroundColor: "#FEF2F2", alignItems: "center", justifyContent: "center" }}>
+              <Feather name="trash-2" size={13} color="#DC2626" />
+            </Pressable>
+          </View>
+
+          <View style={{ flexDirection: "row", gap: 8, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.borderLight }}>
+            <Pressable
+              onPress={() => togglePublish(blog.id, blog.isPublished)}
+              style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: 10, paddingVertical: 8, backgroundColor: blog.isPublished ? "#FFFBEB" : C.successLight }}
+            >
+              <Feather name={blog.isPublished ? "eye-off" : "eye"} size={13} color={blog.isPublished ? "#D97706" : C.tint} />
+              <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: blog.isPublished ? "#D97706" : C.tint }}>
+                {blog.isPublished ? "Hide" : "Publish"}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
 // ─── Guests Tab ───────────────────────────────────────────────────────────────
 function GuestsTab({ C }: { C: any }) {
   const [data, setData] = useState<any>(null);
@@ -1151,6 +1365,7 @@ export default function AdminScreen() {
     { key: "dashboard", label: "Overview", icon: "bar-chart-2" },
     { key: "papers", label: "Papers", icon: "file-text" },
     { key: "students", label: "Students", icon: "users" },
+    { key: "blogs", label: "Blogs", icon: "edit-3" },
     { key: "guests", label: "Guests", icon: "user-plus" },
     { key: "logs", label: "Logs", icon: "activity" },
   ];
@@ -1190,6 +1405,7 @@ export default function AdminScreen() {
         {tab === "dashboard" && <DashboardTab C={C} />}
         {tab === "papers" && <PapersTab C={C} />}
         {tab === "students" && <StudentsTab C={C} />}
+        {tab === "blogs" && <BlogsTab C={C} />}
         {tab === "guests" && <GuestsTab C={C} />}
         {tab === "logs" && <LogsTab C={C} />}
       </View>
