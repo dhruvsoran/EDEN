@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   Platform,
   Pressable,
   RefreshControl,
@@ -388,39 +389,66 @@ function PapersTab({ C }: { C: any }) {
   return (
     <>
       {/* Preview Modal */}
-      {previewPaper && (
-        <View style={StyleSheet.absoluteFillObject as any}>
-          <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)" }} onPress={() => setPreviewPaper(null)} />
-          <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: C.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: "80%", padding: 20 }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-              <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: C.text, flex: 1 }} numberOfLines={2}>{previewPaper.title}</Text>
-              <Pressable onPress={() => setPreviewPaper(null)} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: C.backgroundSecondary, alignItems: "center", justifyContent: "center" }}>
+      <Modal
+        visible={!!previewPaper}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setPreviewPaper(null)}
+      >
+        <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" }}>
+          <Pressable style={{ flex: 1 }} onPress={() => setPreviewPaper(null)} />
+          <View style={{ backgroundColor: C.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: "80%", padding: 20, paddingBottom: 32 }}>
+            {/* Handle bar */}
+            <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: C.border, alignSelf: "center", marginBottom: 16 }} />
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+              <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: C.text, flex: 1, marginRight: 12 }} numberOfLines={2}>
+                {previewPaper?.title}
+              </Text>
+              <Pressable
+                onPress={() => setPreviewPaper(null)}
+                style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: C.backgroundSecondary, alignItems: "center", justifyContent: "center" }}
+              >
                 <Feather name="x" size={16} color={C.textMuted} />
               </Pressable>
             </View>
             <ScrollView showsVerticalScrollIndicator={false}>
-              {Array.isArray(previewPaper.sections) && previewPaper.sections.map((sec: any, si: number) => (
+              {Array.isArray(previewPaper?.sections) && previewPaper.sections.length === 0 && (
+                <View style={{ alignItems: "center", paddingVertical: 32 }}>
+                  <Feather name="file-text" size={36} color={C.border} />
+                  <Text style={{ fontSize: 14, fontFamily: "Inter_500Medium", color: C.textMuted, marginTop: 12 }}>No questions extracted yet</Text>
+                  <Text style={{ fontSize: 12, color: C.textMuted, marginTop: 4 }}>Use the Solutions button to generate them</Text>
+                </View>
+              )}
+              {Array.isArray(previewPaper?.sections) && previewPaper.sections.map((sec: any, si: number) => (
                 <View key={si} style={{ marginBottom: 16 }}>
-                  <View style={{ backgroundColor: C.tint + "20", borderRadius: 8, padding: 8, marginBottom: 8 }}>
-                    <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: C.tint }}>{sec.name} — {sec.totalMarks} marks</Text>
+                  <View style={{ backgroundColor: C.tint + "20", borderRadius: 8, padding: 10, marginBottom: 10 }}>
+                    <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: C.tint }}>
+                      {sec.name} — {sec.totalMarks} marks · {sec.questions?.length ?? 0} questions
+                    </Text>
                   </View>
                   {(sec.questions ?? []).slice(0, 5).map((q: any, qi: number) => (
-                    <View key={qi} style={{ marginBottom: 8, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: C.border }}>
-                      <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: C.text }}>Q{q.qNo}. ({q.marks}m) {q.question?.slice(0, 100)}{(q.question?.length ?? 0) > 100 ? "..." : ""}</Text>
+                    <View key={qi} style={{ marginBottom: 10, paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: C.border }}>
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: C.text, lineHeight: 18 }}>
+                        Q{q.qNo}. ({q.marks}m) {q.question?.slice(0, 120)}{(q.question?.length ?? 0) > 120 ? "…" : ""}
+                      </Text>
                       {Array.isArray(q.options) && q.options.map((opt: string, oi: number) => (
-                        <Text key={oi} style={{ fontSize: 11, color: C.textMuted, marginTop: 2 }}>  {opt}</Text>
+                        <Text key={oi} style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: C.textMuted, marginTop: 3, paddingLeft: 8 }}>
+                          {opt}
+                        </Text>
                       ))}
                     </View>
                   ))}
                   {(sec.questions ?? []).length > 5 && (
-                    <Text style={{ fontSize: 11, color: C.textMuted, fontStyle: "italic" }}>...and {sec.questions.length - 5} more questions</Text>
+                    <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: C.textMuted, fontStyle: "italic", paddingLeft: 10 }}>
+                      +{sec.questions.length - 5} more questions in this section
+                    </Text>
                   )}
                 </View>
               ))}
             </ScrollView>
           </View>
         </View>
-      )}
+      </Modal>
 
       <ScrollView
         contentContainerStyle={{ paddingBottom: 40 }}
