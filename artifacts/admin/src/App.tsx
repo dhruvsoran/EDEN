@@ -12,6 +12,7 @@ import GuestSessions from "@/pages/GuestSessions";
 import ChatbotConfig from "@/pages/ChatbotConfig";
 import ExamAttempts from "@/pages/ExamAttempts";
 import PredictionLab from "@/pages/PredictionLab";
+import Blogs from "@/pages/Blogs";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30000 } } });
 
@@ -21,6 +22,7 @@ const NAV = [
   { path: "/", label: "Dashboard", icon: "📊" },
   { path: "/students", label: "Students", icon: "👥" },
   { path: "/papers", label: "Papers", icon: "📄" },
+  { path: "/blogs", label: "Blogs", icon: "📝" },
   { path: "/prediction-lab", label: "Prediction Lab", icon: "✦" },
   { path: "/exam-attempts", label: "Exam Attempts", icon: "✍️" },
   { path: "/guest-sessions", label: "Guest Sessions", icon: "🔍" },
@@ -83,6 +85,7 @@ function AdminApp() {
           <Route path="/students" component={Students} />
           <Route path="/students/:id" component={StudentDetail} />
           <Route path="/papers" component={Papers} />
+          <Route path="/blogs" component={Blogs} />
           <Route path="/prediction-lab" component={PredictionLab} />
           <Route path="/exam-attempts" component={ExamAttempts} />
           <Route path="/guest-sessions" component={GuestSessions} />

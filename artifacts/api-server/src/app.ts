@@ -24,6 +24,26 @@ async function runMigrations() {
   } catch (e) {
     console.error("[Migration] Failed:", e);
   }
+
+  try {
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS blogs (
+        id serial PRIMARY KEY,
+        title text NOT NULL,
+        content text NOT NULL,
+        excerpt text,
+        cover_image_url text,
+        author text NOT NULL DEFAULT 'Eden Team',
+        tags text,
+        is_published boolean NOT NULL DEFAULT true,
+        published_at timestamp DEFAULT now(),
+        created_at timestamp NOT NULL DEFAULT now()
+      )
+    `);
+    console.log("[Migration] blogs table: OK");
+  } catch (e) {
+    console.error("[Migration] blogs table failed:", e);
+  }
 }
 
 runMigrations();

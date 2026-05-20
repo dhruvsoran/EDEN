@@ -10,3 +10,4 @@ export * from "./exam-attempts";
 export * from "./guest-sessions";
 export * from "./diagnostic-questions";
 export * from "./chatbot-config";
+export * from "./blogs";

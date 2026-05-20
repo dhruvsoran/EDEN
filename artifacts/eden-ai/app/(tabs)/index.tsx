@@ -18,6 +18,7 @@ import { getApiUrl } from "@/lib/query-client";
 import { SpringButton } from "@/components/SpringButton";
 import { FlameStreak } from "@/components/FlameStreak";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
+import { BlogTicker } from "@/components/BlogTicker";
 
 type Progress = {
   edenScore: number;
@@ -232,6 +233,9 @@ export default function HomeScreen() {
           </View>
         </View>
       </LinearGradient>
+
+      {/* Blog ticker strip — appears immediately after header */}
+      <BlogTicker />
 
       {/* Board year banner */}
       {isBoardYear && (
