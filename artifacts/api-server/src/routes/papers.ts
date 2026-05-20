@@ -1153,7 +1153,7 @@ Return ONLY valid JSON:
     const score = Math.max(0, Math.min(100, parseInt(btResult.score ?? "50")));
     const reasoning = btResult.reasoning ?? "Backtest completed.";
 
-    await db.update(examPapersTable).set({ accuracyScore: score }).where(eq(examPapersTable.id, id));
+    await db.update(examPapersTable).set({ accuracyScore: score, backtestReasoning: reasoning }).where(eq(examPapersTable.id, id));
 
     return res.json({ score, reasoning });
   } catch (e: any) {

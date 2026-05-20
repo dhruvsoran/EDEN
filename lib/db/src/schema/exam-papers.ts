@@ -25,6 +25,7 @@ export const examPapersTable = pgTable("exam_papers", {
   isPredicted: boolean("is_predicted").notNull().default(false),
   predictedForYear: integer("predicted_for_year"),
   accuracyScore: integer("accuracy_score"),
+  backtestReasoning: text("backtest_reasoning"),
   weightageProfile: jsonb("weightage_profile"),
 });
 

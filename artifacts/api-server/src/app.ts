@@ -18,6 +18,7 @@ async function runMigrations() {
     await db.execute(sql`ALTER TABLE exam_papers ADD COLUMN IF NOT EXISTS is_predicted boolean NOT NULL DEFAULT false`);
     await db.execute(sql`ALTER TABLE exam_papers ADD COLUMN IF NOT EXISTS predicted_for_year integer`);
     await db.execute(sql`ALTER TABLE exam_papers ADD COLUMN IF NOT EXISTS accuracy_score integer`);
+    await db.execute(sql`ALTER TABLE exam_papers ADD COLUMN IF NOT EXISTS backtest_reasoning text`);
     await db.execute(sql`ALTER TABLE exam_papers ADD COLUMN IF NOT EXISTS weightage_profile jsonb`);
     console.log("[Migration] exam_papers prediction columns: OK");
   } catch (e) {

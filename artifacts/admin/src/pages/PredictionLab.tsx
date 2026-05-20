@@ -1,6 +1,18 @@
 import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, getAdminPhone } from "@/lib/api";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+  Cell,
+  ReferenceLine,
+} from "recharts";
 
 const EXAM_SUBJECTS: Record<string, string[]> = {
   "CBSE-12": ["Physics", "Chemistry", "Mathematics", "Biology", "English", "Accountancy", "Economics", "Business Studies", "Computer Science"],
@@ -14,6 +26,18 @@ const EXAM_LABELS: Record<string, string> = {
   "JEE-Mains": "JEE Mains",
   "JEE-Advanced": "JEE Advanced",
   "NEET": "NEET UG",
+};
+
+const SUBJECT_COLORS: Record<string, string> = {
+  Physics: "#6366f1",
+  Chemistry: "#f59e0b",
+  Mathematics: "#10b981",
+  Biology: "#ec4899",
+  English: "#3b82f6",
+  Accountancy: "#8b5cf6",
+  Economics: "#14b8a6",
+  "Business Studies": "#f97316",
+  "Computer Science": "#06b6d4",
 };
 
 interface AgentStatus {
@@ -31,6 +55,7 @@ interface PredictedPaper {
   predictedForYear: number;
   totalMarks: number;
   accuracyScore?: number;
+  backtestReasoning?: string;
   isPredicted: boolean;
   uploadedAt: string;
   sections?: any[];
@@ -53,6 +78,55 @@ const INITIAL_AGENTS: AgentStatus[] = [
   { name: "generator", label: "Paper Generator", status: "idle" },
 ];
 
+interface CustomTooltipProps {
+  active?: boolean;
+  payload?: any[];
+  label?: string;
+  paperMap: Record<string, PredictedPaper>;
+}
+
+function BacktestTooltip({ active, payload, label, paperMap }: CustomTooltipProps) {
+  if (!active || !payload || payload.length === 0) return null;
+  return (
+    <div className="bg-card border border-border rounded-xl shadow-lg p-4 max-w-xs">
+      <p className="text-xs font-semibold text-muted-foreground mb-2">Year: {label}</p>
+      {payload.map((entry: any) => {
+        const key = `${entry.name}__${label}`;
+        const paper = paperMap[key];
+        return (
+          <div key={entry.name} className="mb-3 last:mb-0">
+            <div className="flex items-center gap-2 mb-1">
+              <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: entry.fill }} />
+              <span className="text-sm font-semibold text-foreground">{entry.name}</span>
+              <span
+                className={`ml-auto text-xs font-bold px-1.5 py-0.5 rounded ${
+                  entry.value >= 70
+                    ? "bg-green-100 text-green-700"
+                    : entry.value >= 50
+                    ? "bg-yellow-100 text-yellow-700"
+                    : "bg-red-100 text-red-700"
+                }`}
+              >
+                {entry.value}/100
+              </span>
+            </div>
+            {paper && (
+              <>
+                <p className="text-xs text-muted-foreground truncate mb-1">{paper.title}</p>
+                {paper.backtestReasoning && (
+                  <p className="text-xs text-muted-foreground leading-relaxed line-clamp-3 italic">
+                    "{paper.backtestReasoning}"
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function PredictionLab() {
   const qc = useQueryClient();
   const [examType, setExamType] = useState("CBSE-12");
@@ -63,6 +137,7 @@ export default function PredictionLab() {
   const [generatedPaper, setGeneratedPaper] = useState<PredictedPaper | null>(null);
   const [runningBacktest, setRunningBacktest] = useState<number | null>(null);
   const [backtestResult, setBacktestResult] = useState<{ id: number; score: number; reasoning: string } | null>(null);
+  const [historyExamType, setHistoryExamType] = useState("CBSE-12");
   const subjects = EXAM_SUBJECTS[examType] ?? [];
 
   useEffect(() => {
@@ -75,6 +150,39 @@ export default function PredictionLab() {
     queryFn: () => api.get(`/admin/papers?examType=${examType}&isPredicted=true`),
     select: (data: any[]) => data.filter((p: any) => p.isPredicted && p.examType === examType),
   });
+
+  const { data: allPredictedPapers = [] } = useQuery<PredictedPaper[]>({
+    queryKey: ["predicted-papers-all"],
+    queryFn: () => api.get(`/admin/papers`),
+    select: (data: any[]) => data.filter((p: any) => p.isPredicted),
+  });
+
+  const historyPapers = allPredictedPapers.filter(
+    (p) => p.examType === historyExamType && p.accuracyScore != null
+  );
+
+  const historySubjects = EXAM_SUBJECTS[historyExamType] ?? [];
+
+  const paperMap: Record<string, PredictedPaper> = {};
+  for (const p of historyPapers) {
+    paperMap[`${p.subject}__${p.predictedForYear}`] = p;
+  }
+
+  const years = Array.from(new Set(historyPapers.map((p) => p.predictedForYear))).sort();
+  const chartData = years.map((year) => {
+    const row: Record<string, any> = { year };
+    for (const sub of historySubjects) {
+      const paper = historyPapers.find((p) => p.subject === sub && p.predictedForYear === year);
+      if (paper?.accuracyScore != null) {
+        row[sub] = paper.accuracyScore;
+      }
+    }
+    return row;
+  });
+
+  const activeSubjectsInHistory = historySubjects.filter((sub) =>
+    historyPapers.some((p) => p.subject === sub)
+  );
 
   function setAgent(name: string, update: Partial<AgentStatus>) {
     setAgents(prev => prev.map(a => a.name === name ? { ...a, ...update } : a));
@@ -128,6 +236,7 @@ export default function PredictionLab() {
             } else if (data.type === "complete") {
               setGeneratedPaper(data.paper);
               refetchPapers();
+              qc.invalidateQueries({ queryKey: ["predicted-papers-all"] });
             } else if (data.type === "error") {
               console.error("[predict]", data.message);
             }
@@ -149,6 +258,7 @@ export default function PredictionLab() {
       setBacktestResult({ id: paperId, score: result.score, reasoning: result.reasoning });
       refetchPapers();
       qc.invalidateQueries({ queryKey: ["admin-papers"] });
+      qc.invalidateQueries({ queryKey: ["predicted-papers-all"] });
     } catch (err: any) {
       alert(`Backtest failed: ${err.message}`);
     } finally {
@@ -163,6 +273,11 @@ export default function PredictionLab() {
   const totalQuestions = generatedPaper?.sections
     ? (generatedPaper.sections as any[]).reduce((acc, s) => acc + (s.questions?.length ?? 0), 0)
     : 0;
+
+  const avgScore =
+    historyPapers.length > 0
+      ? Math.round(historyPapers.reduce((a, p) => a + (p.accuracyScore ?? 0), 0) / historyPapers.length)
+      : null;
 
   return (
     <div className="p-6 max-w-7xl">
@@ -368,6 +483,137 @@ export default function PredictionLab() {
             )}
           </div>
         </div>
+      </div>
+
+      {/* ── Backtest History ────────────────────────────────────────────────── */}
+      <div className="mt-8 bg-card border border-border rounded-xl p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div>
+            <h2 className="text-lg font-semibold text-foreground">Backtest History</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Accuracy trends across subjects and years — hover a bar to see paper details and Gemini's reasoning
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            {avgScore != null && (
+              <span className={`text-sm font-semibold px-3 py-1 rounded-lg ${
+                avgScore >= 70 ? "bg-green-100 text-green-700" : avgScore >= 50 ? "bg-yellow-100 text-yellow-700" : "bg-red-100 text-red-700"
+              }`}>
+                Avg {avgScore}/100
+              </span>
+            )}
+            <select
+              value={historyExamType}
+              onChange={e => setHistoryExamType(e.target.value)}
+              className="border border-border rounded-lg px-3 py-1.5 text-sm bg-background text-foreground"
+            >
+              {Object.entries(EXAM_LABELS).map(([k, v]) => (
+                <option key={k} value={k}>{v}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {historyPapers.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+            <span className="text-4xl mb-3">📊</span>
+            <p className="text-sm font-medium">No backtest scores yet for {EXAM_LABELS[historyExamType]}</p>
+            <p className="text-xs mt-1">Generate predictions and run backtests to see accuracy trends appear here.</p>
+          </div>
+        ) : (
+          <>
+            {/* Summary cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+              {activeSubjectsInHistory.slice(0, 4).map((sub) => {
+                const subPapers = historyPapers.filter(p => p.subject === sub);
+                const subAvg = subPapers.length > 0
+                  ? Math.round(subPapers.reduce((a, p) => a + (p.accuracyScore ?? 0), 0) / subPapers.length)
+                  : null;
+                const color = SUBJECT_COLORS[sub] ?? "#6366f1";
+                return (
+                  <div key={sub} className="border border-border rounded-lg p-3">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
+                      <span className="text-xs font-medium text-foreground truncate">{sub}</span>
+                    </div>
+                    {subAvg != null ? (
+                      <p className={`text-xl font-bold ${subAvg >= 70 ? "text-green-600" : subAvg >= 50 ? "text-yellow-600" : "text-red-600"}`}>
+                        {subAvg}<span className="text-xs font-normal text-muted-foreground">/100</span>
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">No data</p>
+                    )}
+                    <p className="text-xs text-muted-foreground mt-0.5">{subPapers.length} backtest{subPapers.length !== 1 ? "s" : ""}</p>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Bar chart */}
+            <ResponsiveContainer width="100%" height={320}>
+              <BarChart
+                data={chartData}
+                margin={{ top: 8, right: 16, left: 0, bottom: 4 }}
+                barGap={4}
+                barCategoryGap="28%"
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                <XAxis
+                  dataKey="year"
+                  tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  domain={[0, 100]}
+                  tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickFormatter={(v) => `${v}%`}
+                  width={42}
+                />
+                <ReferenceLine y={70} stroke="#10b981" strokeDasharray="4 4" strokeWidth={1.5} label={{ value: "Good (70)", position: "insideTopRight", fontSize: 10, fill: "#10b981" }} />
+                <ReferenceLine y={50} stroke="#f59e0b" strokeDasharray="4 4" strokeWidth={1.5} label={{ value: "Fair (50)", position: "insideTopRight", fontSize: 10, fill: "#f59e0b" }} />
+                <Tooltip
+                  content={<BacktestTooltip paperMap={paperMap} />}
+                  cursor={{ fill: "hsl(var(--muted))", radius: 4 }}
+                />
+                <Legend
+                  wrapperStyle={{ fontSize: 12, paddingTop: 12 }}
+                  iconType="circle"
+                  iconSize={8}
+                />
+                {activeSubjectsInHistory.map((sub) => (
+                  <Bar
+                    key={sub}
+                    dataKey={sub}
+                    name={sub}
+                    fill={SUBJECT_COLORS[sub] ?? "#6366f1"}
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={48}
+                  >
+                    {chartData.map((entry, idx) => {
+                      const val = entry[sub];
+                      const color =
+                        val == null
+                          ? "transparent"
+                          : val >= 70
+                          ? "#10b981"
+                          : val >= 50
+                          ? "#f59e0b"
+                          : "#ef4444";
+                      return <Cell key={idx} fill={color} opacity={0.85} />;
+                    })}
+                  </Bar>
+                ))}
+              </BarChart>
+            </ResponsiveContainer>
+
+            <p className="text-xs text-muted-foreground text-center mt-2">
+              Green ≥ 70% · Yellow 50–69% · Red &lt; 50%
+            </p>
+          </>
+        )}
       </div>
     </div>
   );
