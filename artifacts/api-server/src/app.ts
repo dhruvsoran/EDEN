@@ -44,6 +44,13 @@ async function runMigrations() {
   } catch (e) {
     console.error("[Migration] blogs table failed:", e);
   }
+
+  try {
+    await db.execute(sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS email text`);
+    console.log("[Migration] students.email column: OK");
+  } catch (e) {
+    console.error("[Migration] students.email failed:", e);
+  }
 }
 
 runMigrations();

@@ -45,45 +45,46 @@ export default function TabLayout() {
         name="index"
         options={{
           title: "Home",
-          tabBarIcon: ({ color }) => <Feather name="home" size={22} color={color} />,
+          tabBarIcon: ({ color }) => <Feather name="home" size={20} color={color} />,
         }}
       />
       <Tabs.Screen
         name="chat"
         options={{
           title: "Chat",
-          tabBarIcon: ({ color }) => <Feather name="message-circle" size={22} color={color} />,
+          tabBarIcon: ({ color }) => <Feather name="message-circle" size={20} color={color} />,
         }}
       />
       <Tabs.Screen
         name="papers"
         options={{
           title: "Papers",
-          tabBarIcon: ({ color }) => <Feather name="file-text" size={22} color={color} />,
+          tabBarIcon: ({ color }) => <Feather name="file-text" size={20} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="compete"
+        options={{
+          title: "Compete",
+          tabBarIcon: ({ color }) => <Feather name="zap" size={20} color={color} />,
         }}
       />
       <Tabs.Screen
         name="planner"
         options={{
           title: "Planner",
-          tabBarIcon: ({ color }) => <Feather name="calendar" size={22} color={color} />,
+          tabBarIcon: ({ color }) => <Feather name="calendar" size={20} color={color} />,
         }}
       />
       <Tabs.Screen
         name="progress"
         options={{
           title: "Progress",
-          tabBarIcon: ({ color }) => <Feather name="activity" size={22} color={color} />,
+          tabBarIcon: ({ color }) => <Feather name="activity" size={20} color={color} />,
         }}
       />
-      {/* Hidden from tab bar — accessible via profile avatar */}
-      <Tabs.Screen
-        name="settings"
-        options={{
-          href: null,
-        }}
-      />
-      {/* Hidden legacy screens */}
+      {/* Hidden from tab bar */}
+      <Tabs.Screen name="settings" options={{ href: null }} />
       <Tabs.Screen name="notes" options={{ href: null }} />
       <Tabs.Screen name="strategy" options={{ href: null }} />
     </Tabs>

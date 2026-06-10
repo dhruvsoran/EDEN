@@ -108,6 +108,7 @@ function serializeStudent(s: any) {
   return {
     id: s.id,
     fullName: s.fullName,
+    email: s.email ?? null,
     class: s.class,
     board: s.board,
     schoolName: s.schoolName,
@@ -122,12 +123,20 @@ function serializeStudent(s: any) {
 // Create student
 router.post("/students", async (req, res) => {
   try {
-    const { fullName, class: cls, board, schoolName, parentWhatsapp, password } = req.body;
+    const { fullName, email, class: cls, board, schoolName, parentWhatsapp, password } = req.body;
     if (!fullName || !cls || !board || !schoolName || !parentWhatsapp || !password) {
       return res.status(400).json({ error: "Missing required fields" });
     }
+    // Check duplicate email
+    if (email) {
+      const existing = await db.select({ id: studentsTable.id }).from(studentsTable).where(eq(studentsTable.email, email.toLowerCase().trim()));
+      if (existing.length > 0) {
+        return res.status(409).json({ error: "An account with this email already exists." });
+      }
+    }
     const [student] = await db.insert(studentsTable).values({
       fullName,
+      email: email ? email.toLowerCase().trim() : null,
       class: cls,
       board,
       schoolName,
@@ -138,22 +147,34 @@ router.post("/students", async (req, res) => {
       plan: "free",
     }).returning();
     return res.status(201).json(serializeStudent(student));
-  } catch (err) {
+  } catch (err: any) {
     console.error(err);
     return res.status(500).json({ error: "Failed to create student" });
   }
 });
 
-// Login student
+// Login student — supports email or full name
 router.post("/students/login", async (req, res) => {
   try {
-    const { fullName, password } = req.body;
-    const [student] = await db
-      .select()
-      .from(studentsTable)
-      .where(eq(studentsTable.fullName, fullName));
+    const { fullName, email, password } = req.body;
+    if (!password) return res.status(400).json({ error: "Password required" });
+
+    let student: any = null;
+
+    // Try email first (new flow)
+    if (email) {
+      const rows = await db.select().from(studentsTable).where(eq(studentsTable.email, email.toLowerCase().trim()));
+      if (rows.length > 0) student = rows[0];
+    }
+
+    // Fall back to fullName match (legacy + name-based login)
+    if (!student && fullName) {
+      const rows = await db.select().from(studentsTable).where(eq(studentsTable.fullName, fullName));
+      if (rows.length > 0) student = rows[0];
+    }
+
     if (!student || student.passwordHash !== password) {
-      return res.status(401).json({ error: "Invalid credentials" });
+      return res.status(401).json({ error: "Invalid email or password" });
     }
     return res.json(serializeStudent(student));
   } catch (err) {

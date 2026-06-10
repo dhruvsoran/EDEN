@@ -15,7 +15,7 @@ import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollV
 import { useStudent } from "@/context/StudentContext";
 import { useColors } from "@/hooks/useColors";
 
-const ADMIN_NAME = "Dhruv Soran";
+const ADMIN_NAME = "Dhruv";
 const ADMIN_PASSWORD = "199999";
 
 export default function LoginScreen() {
@@ -23,7 +23,7 @@ export default function LoginScreen() {
   const { login } = useStudent();
   const C = useColors();
 
-  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPwd, setShowPwd] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -34,18 +34,19 @@ export default function LoginScreen() {
 
   async function handleLogin() {
     setError("");
-    if (!fullName.trim() || !password.trim()) {
-      setError("Please enter your name and password.");
+    if (!email.trim() || !password.trim()) {
+      setError("Please enter your email and password.");
       return;
     }
     setLoading(true);
     try {
-      // Admin bypass — no backend call needed
-      if (fullName.trim() === ADMIN_NAME && password === ADMIN_PASSWORD) {
+      // Admin bypass — name + password check, no backend needed
+      if (email.trim() === ADMIN_NAME && password === ADMIN_PASSWORD) {
         router.replace("/admin" as any);
         return;
       }
-      await login(fullName.trim(), password);
+      // Regular student login via email
+      await login(email.trim(), password, true);
       router.replace("/(tabs)");
     } catch (e: any) {
       setError(e.message || "Login failed. Please check your credentials.");
@@ -73,14 +74,16 @@ export default function LoginScreen() {
 
       <View style={{ gap: 20 }}>
         <View style={{ gap: 8 }}>
-          <Text style={styles(C).label}>Full Name</Text>
+          <Text style={styles(C).label}>Email Address</Text>
           <TextInput
             style={styles(C).input}
-            value={fullName}
-            onChangeText={setFullName}
-            placeholder="Enter your full name"
+            value={email}
+            onChangeText={setEmail}
+            placeholder="you@example.com"
             placeholderTextColor={C.textMuted}
-            autoCapitalize="words"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
           />
         </View>
 

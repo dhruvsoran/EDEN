@@ -83,6 +83,37 @@ router.get("/papers", async (req, res) => {
   }
 });
 
+// GET /api/eden/papers/competitive?type=JEE|NEET  (must be before /:id)
+router.get("/papers/competitive", async (req, res) => {
+  try {
+    const type = (req.query.type as string)?.toUpperCase();
+    const allPapers = await db.select().from(examPapersTable);
+    const papers = allPapers.filter(p => {
+      if (!p.isPublished) return false;
+      if (type === "JEE") return p.examType?.startsWith("JEE") ?? false;
+      if (type === "NEET") return p.examType === "NEET";
+      return p.examType === "JEE" || p.examType === "NEET" || p.examType?.startsWith("JEE") || false;
+    });
+    return res.json(papers.map(p => ({
+      id: p.id,
+      subject: p.subject,
+      board: p.board,
+      examType: p.examType,
+      title: p.title,
+      totalMarks: p.totalMarks,
+      duration: p.duration,
+      difficulty: p.difficulty,
+      isLocked: p.isLocked,
+      questionCount: Array.isArray(p.sections as any) ? (p.sections as any[]).reduce((acc: number, s: any) => acc + (s.questions?.length ?? 0), 0) : 0,
+      uploadedAt: p.uploadedAt,
+      isPredicted: p.isPredicted ?? false,
+      predictedForYear: p.predictedForYear ?? null,
+    })));
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to get competitive papers" });
+  }
+});
+
 // GET /api/eden/papers/:id
 router.get("/papers/:id", async (req, res) => {
   try {

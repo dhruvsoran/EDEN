@@ -129,6 +129,16 @@ export default function Papers() {
               <input name="duration" type="number" required placeholder="180" className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background text-foreground" />
             </div>
             <div>
+              <label className="block text-sm font-medium text-foreground mb-1">Exam Type</label>
+              <select name="examType" className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background text-foreground">
+                <option value="">Board Exam (default)</option>
+                <option value="JEE">JEE</option>
+                <option value="NEET">NEET</option>
+                <option value="CBSE">CBSE</option>
+                <option value="ICSE">ICSE</option>
+              </select>
+            </div>
+            <div>
               <label className="block text-sm font-medium text-foreground mb-1">Difficulty</label>
               <select name="difficulty" className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background text-foreground">
                 <option value="easy">Easy</option>

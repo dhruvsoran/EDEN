@@ -137,6 +137,7 @@ const DIFF_COLORS: Record<string, { bg: string; fg: string }> = {
 type UploadForm = {
   class: string; subject: string; board: string; title: string;
   totalMarks: string; duration: string; difficulty: string; isLocked: boolean;
+  examType: string;
 };
 
 function PapersTab({ C }: { C: any }) {
@@ -164,6 +165,7 @@ function PapersTab({ C }: { C: any }) {
   const [form, setForm] = useState<UploadForm>({
     class: "10", subject: "", board: "CBSE", title: "",
     totalMarks: "80", duration: "180", difficulty: "moderate", isLocked: false,
+    examType: "",
   });
 
   const loadPapers = useCallback(async () => {
@@ -198,6 +200,7 @@ function PapersTab({ C }: { C: any }) {
       fd.append("board", form.board); fd.append("title", form.title.trim());
       fd.append("totalMarks", form.totalMarks); fd.append("duration", form.duration);
       fd.append("difficulty", form.difficulty); fd.append("isLocked", form.isLocked ? "true" : "false");
+      if (form.examType) fd.append("examType", form.examType);
       if (qpFile) fd.append("questionPaper", { uri: qpFile.uri, name: qpFile.name ?? "question.pdf", type: "application/pdf" } as any);
       if (solFile) fd.append("solutionPdf", { uri: solFile.uri, name: solFile.name ?? "solution.pdf", type: "application/pdf" } as any);
 
@@ -209,7 +212,7 @@ function PapersTab({ C }: { C: any }) {
       const qNote = data.sectionsExtracted ? `✓ ${data.extractionNote}` : `⚠ ${data.extractionNote ?? "No questions extracted"}`;
       const sNote = data.solutionsExtracted ? " · ✓ Solutions extracted" : "";
       setUploadMsg({ text: `Uploaded! ${qNote}${sNote}`, ok: data.sectionsExtracted });
-      setForm({ class: "10", subject: "", board: "CBSE", title: "", totalMarks: "80", duration: "180", difficulty: "moderate", isLocked: false });
+      setForm({ class: "10", subject: "", board: "CBSE", title: "", totalMarks: "80", duration: "180", difficulty: "moderate", isLocked: false, examType: "" });
       setQpFile(null); setSolFile(null);
       loadPapers();
     } catch (e: any) { setUploadMsg({ text: `Error: ${e.message}`, ok: false }); }
@@ -727,6 +730,17 @@ function PapersTab({ C }: { C: any }) {
                   </Pressable>
                 ))}
               </View>
+            </View>
+            <View style={{ gap: 6 }}>
+              <Text style={s(C).label}>Exam Type (optional)</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                {["", "JEE", "NEET", "CBSE", "ICSE"].map(et => (
+                  <Pressable key={et} onPress={() => setForm(f => ({ ...f, examType: et }))}
+                    style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10, backgroundColor: form.examType === et ? C.tint : C.backgroundSecondary, borderWidth: 1, borderColor: form.examType === et ? C.tint : C.border }}>
+                    <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: form.examType === et ? "#fff" : C.textMuted }}>{et === "" ? "Board (default)" : et}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: C.backgroundSecondary, borderRadius: 12, padding: 12 }}>
               <View>

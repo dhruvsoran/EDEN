@@ -6,6 +6,7 @@ import { getApiUrl } from "@/lib/query-client";
 export type Student = {
   id: number;
   fullName: string;
+  email: string | null;
   class: string;
   board: string;
   schoolName: string;
@@ -19,8 +20,8 @@ export type Student = {
 type StudentContextType = {
   student: Student | null;
   isLoading: boolean;
-  login: (fullName: string, password: string) => Promise<void>;
-  signup: (data: { fullName: string; class: string; board: string; schoolName: string; parentWhatsapp: string; password: string }) => Promise<void>;
+  login: (identifier: string, password: string, isEmail?: boolean) => Promise<void>;
+  signup: (data: { fullName: string; email: string; class: string; board: string; schoolName: string; parentWhatsapp: string; password: string }) => Promise<void>;
   logout: () => void;
   refreshStudent: () => Promise<void>;
 };
@@ -97,25 +98,29 @@ export function StudentProvider({ children }: { children: React.ReactNode }) {
     setIsLoading(false);
   }
 
-  async function login(fullName: string, password: string) {
+  async function login(identifier: string, password: string, isEmail = true) {
     const base = getApiUrl();
+    const body = isEmail
+      ? { email: identifier, password }
+      : { fullName: identifier, password };
     const res = await fetch(`${base}api/eden/students/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fullName, password }),
+      body: JSON.stringify(body),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || "Invalid credentials");
     }
     const s = await res.json();
-    const student: Student = { plan: "free", planActivatedAt: null, ...s };
+    const student: Student = { plan: "free", planActivatedAt: null, email: null, ...s };
     setStudent(student);
     await AsyncStorage.setItem("@eden_student", JSON.stringify(student));
   }
 
   async function signup(data: {
     fullName: string;
+    email: string;
     class: string;
     board: string;
     schoolName: string;
