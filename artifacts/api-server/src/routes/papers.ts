@@ -658,7 +658,7 @@ function sanitizeJsonString(raw: string): string {
 
 const GEN_CLASSES = ["10", "11", "12"];
 const GEN_SUBJECTS = ["Physics", "Chemistry", "Maths", "Biology", "English"];
-const GEMINI_MODEL = "gemini-2.0-flash";
+const GEMINI_MODEL = "gemini-1.5-flash";
 
 function buildPaperPrompt(cls: string, subject: string, paperNumber: number): string {
   const isClass11 = cls === "11";
