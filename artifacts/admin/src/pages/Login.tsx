@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { setAdminPhone } from "@/lib/api";
 
-const ADMIN_NAME = "Dhruv Soran";
+const ADMIN_NAME = "Dhruv";
 const ADMIN_PASS = "199999";
 const ADMIN_PHONE = "7818093944";
 

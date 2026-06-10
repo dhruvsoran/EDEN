@@ -1379,7 +1379,7 @@ export default function AdminScreen() {
         </Pressable>
         <View style={{ flex: 1 }}>
           <Text style={{ fontSize: 18, fontFamily: "Inter_700Bold", color: C.text }}>Admin Panel</Text>
-          <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.textMuted }}>Eden AI · Dhruv Soran</Text>
+          <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: C.textMuted }}>Eden AI · Dhruv</Text>
         </View>
         <View style={{ backgroundColor: C.successLight, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}>
           <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: C.tint }}>ADMIN</Text>
