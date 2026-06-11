@@ -884,8 +884,8 @@ Keep language simple for Class ${student.class} (age ${getAge(student.class)}). 
     if (keyTermsMatch) {
       keyTerms = keyTermsMatch[1]
         .split("|")
-        .map(t => t.trim())
-        .filter(t => t.length > 0 && t.length < 40)
+        .map((t: string) => t.trim())
+        .filter((t: string) => t.length > 0 && t.length < 40)
         .slice(0, 6);
     }
     if (keyTerms.length === 0) {

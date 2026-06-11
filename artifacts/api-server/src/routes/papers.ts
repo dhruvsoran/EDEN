@@ -813,7 +813,7 @@ adminRouter.post("/papers/generate-all", requireAdmin, async (req, res) => {
       send({ type: "done_paper", paperId: job.paperId, title: job.title, message: `✓ ${job.title}` });
       return job.paperId;
     },
-    (event) => {
+    (event: any) => {
       if (event.type === "progress" && event.error) {
         const idx = event.index as number;
         const job = jobs[idx];
@@ -828,6 +828,7 @@ adminRouter.post("/papers/generate-all", requireAdmin, async (req, res) => {
 
   send({ done: true, total: jobs.length, message: "Generation complete!" });
   res.end();
+  return;
 });
 
 // POST /api/admin/papers/generate-single

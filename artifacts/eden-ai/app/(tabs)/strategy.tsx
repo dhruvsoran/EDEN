@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import {
+  Alert,
   View,
   Text,
   TextInput,
@@ -92,9 +93,14 @@ export default function StrategyScreen() {
   const clearChat = useCallback(() => {
     if (Platform.OS === "web") {
       if (!window.confirm("Clear this conversation?")) return;
+      setMessages([]);
+      setInput("");
+    } else {
+      Alert.alert("Clear Chat", "Clear this conversation?", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Clear", style: "destructive", onPress: () => { setMessages([]); setInput(""); } },
+      ]);
     }
-    setMessages([]);
-    setInput("");
   }, []);
 
   const sendMessage = useCallback(async (text: string) => {

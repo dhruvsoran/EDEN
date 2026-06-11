@@ -94,7 +94,6 @@ export function BlogTicker() {
             fontSize: 12,
             fontFamily: "Inter_500Medium",
             color: "rgba(255,255,255,0.85)",
-            whiteSpace: "nowrap" as any,
           }}
           numberOfLines={1}
         >

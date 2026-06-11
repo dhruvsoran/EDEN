@@ -3,6 +3,7 @@ import * as Haptics from "expo-haptics";
 import { fetch as expoFetch } from "expo/fetch";
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import {
+  Alert,
   Animated,
   KeyboardAvoidingView,
   LayoutChangeEvent,
@@ -591,9 +592,14 @@ export default function PlannerScreen() {
                     onPress={() => {
                       if (Platform.OS === "web") {
                         if (!window.confirm("Clear this conversation?")) return;
+                        setMessages([]);
+                        setChatInput("");
+                      } else {
+                        Alert.alert("Clear Chat", "Clear this conversation?", [
+                          { text: "Cancel", style: "cancel" },
+                          { text: "Clear", style: "destructive", onPress: () => { setMessages([]); setChatInput(""); } },
+                        ]);
                       }
-                      setMessages([]);
-                      setChatInput("");
                     }}
                     hitSlop={8}
                     style={({ pressed }) => ({

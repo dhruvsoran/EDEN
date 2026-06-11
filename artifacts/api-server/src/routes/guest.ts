@@ -88,7 +88,7 @@ Rules:
 
     console.log(`[Guest] Generated and cached ${inserted.length} questions for Class ${cls} ${subject}`);
 
-    return res.json(inserted.map(q => ({
+    return res.json(inserted.map((q: any) => ({
       id: q.id,
       question: q.question,
       options: q.options,

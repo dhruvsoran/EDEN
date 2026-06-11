@@ -31,6 +31,12 @@ function RootLayoutNav() {
       <Stack.Screen name="admin" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="exam-predictor" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="upgrade" options={{ animation: "slide_from_bottom" }} />
+      <Stack.Screen name="exam/[paperId]" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="exam/attempt/[attemptId]" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="exam/results/[attemptId]" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="exam/solutions/[attemptId]" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="blogs/index" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="blogs/[id]" options={{ animation: "slide_from_right" }} />
     </Stack>
   );
 }
