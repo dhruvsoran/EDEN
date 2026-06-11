@@ -12,9 +12,21 @@ import {
 } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
-import { ai } from "@workspace/integrations-gemini-ai";
+import Anthropic from "@anthropic-ai/sdk";
 import { jsonrepair } from "jsonrepair";
 import { batchProcessWithSSE } from "@workspace/integrations-gemini-ai/batch";
+
+const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+const CLAUDE_MODEL = "claude-3-5-haiku-20241022";
+
+async function callClaude(prompt: string, maxTokens = 8192): Promise<string> {
+  const response = await anthropic.messages.create({
+    model: CLAUDE_MODEL,
+    max_tokens: maxTokens,
+    messages: [{ role: "user", content: prompt }],
+  });
+  return response.content[0].type === "text" ? response.content[0].text : "";
+}
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
@@ -658,7 +670,6 @@ function sanitizeJsonString(raw: string): string {
 
 const GEN_CLASSES = ["10", "11", "12"];
 const GEN_SUBJECTS = ["Physics", "Chemistry", "Maths", "Biology", "English"];
-const GEMINI_MODEL = "gemini-2.0-flash";
 
 function buildPaperPrompt(cls: string, subject: string, paperNumber: number): string {
   const isClass11 = cls === "11";
@@ -716,20 +727,9 @@ Return ONLY valid JSON (no markdown, no code fences):
 Generate ALL ${sections.reduce((a, s) => a + s.count, 0)} questions across all ${sections.length} sections. For non-MCQ questions, omit the options field and set correctAnswer to the brief expected answer.`;
 }
 
-async function runGeminiGeneration(cls: string, subject: string, paperNumber: number): Promise<{ sections: any[]; solutions: any[] }> {
+async function runClaudeGeneration(cls: string, subject: string, paperNumber: number): Promise<{ sections: any[]; solutions: any[] }> {
   const prompt = buildPaperPrompt(cls, subject, paperNumber);
-  const response = await ai.models.generateContent({
-    model: GEMINI_MODEL,
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
-    config: {
-      temperature: 0.7,
-      maxOutputTokens: 8192,
-      responseMimeType: "application/json",
-      thinkingConfig: { thinkingBudget: 0 },
-    },
-  });
-
-  let raw = response.text ?? "";
+  let raw = await callClaude(prompt, 8192);
   raw = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim();
   raw = sanitizeJsonString(raw);
 
@@ -782,8 +782,8 @@ adminRouter.post("/papers/generate-all", requireAdmin, async (req, res) => {
         class: cls, subject, board: "CBSE", title, totalMarks, duration,
         difficulty: num <= 3 ? "easy" : num <= 7 ? "moderate" : "hard",
         isLocked, isPublished: true, paperNumber: num,
-        generationStatus: "pending", generatedBy: GEMINI_MODEL,
-        sections: [], solutions: [], uploadedBy: "gemini",
+        generationStatus: "pending", generatedBy: CLAUDE_MODEL,
+        sections: [], solutions: [], uploadedBy: "claude",
       }).returning();
       paperId = inserted.id;
     }
@@ -802,12 +802,12 @@ adminRouter.post("/papers/generate-all", requireAdmin, async (req, res) => {
     jobs,
     async (job: PaperJob) => {
       send({ type: "generating", current: job.n, total: jobs.length, message: `Generating: ${job.title}...` });
-      const result = await runGeminiGeneration(cls, subject, job.n);
+      const result = await runClaudeGeneration(cls, subject, job.n);
       await db.update(examPapersTable).set({
         sections: result.sections,
         solutions: result.solutions,
         generationStatus: "done",
-        generatedBy: GEMINI_MODEL,
+        generatedBy: CLAUDE_MODEL,
         isPublished: true,
       }).where(eq(examPapersTable.id, job.paperId));
       send({ type: "done_paper", paperId: job.paperId, title: job.title, message: `✓ ${job.title}` });
@@ -856,17 +856,17 @@ adminRouter.post("/papers/generate-single", requireAdmin, async (req, res) => {
       class: cls, subject, board: "CBSE", title, totalMarks, duration,
       difficulty: n <= 3 ? "easy" : n <= 7 ? "moderate" : "hard",
       isLocked, isPublished: true, paperNumber: n,
-      generationStatus: "pending", generatedBy: GEMINI_MODEL,
-      sections: [], solutions: [], uploadedBy: "gemini",
+      generationStatus: "pending", generatedBy: CLAUDE_MODEL,
+      sections: [], solutions: [], uploadedBy: "claude",
     }).returning();
     paperId = inserted.id;
   }
 
   try {
-    const result = await runGeminiGeneration(cls, subject, n);
+    const result = await runClaudeGeneration(cls, subject, n);
     const [updated] = await db.update(examPapersTable).set({
       sections: result.sections, solutions: result.solutions,
-      generationStatus: "done", generatedBy: GEMINI_MODEL, isPublished: true,
+      generationStatus: "done", generatedBy: CLAUDE_MODEL, isPublished: true,
     }).where(eq(examPapersTable.id, paperId)).returning();
     return res.json({ paper: updated, success: true });
   } catch (e: any) {
@@ -916,13 +916,7 @@ Respond with a JSON code block like this:
 QUESTIONS:
 ${questionBlock}`;
 
-      const response = await ai.models.generateContent({
-        model: GEMINI_MODEL,
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        config: { temperature: 0.2, maxOutputTokens: 8192, thinkingConfig: { thinkingBudget: 0 } },
-      });
-
-      let raw = response.text ?? "";
+      let raw = await callClaude(prompt, 8192);
       // Extract JSON from code fence if present
       const fence = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
       raw = fence ? fence[1].trim() : raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim();
@@ -940,7 +934,7 @@ ${questionBlock}`;
     const solutions = allSolutions;
 
     const [updated] = await db.update(examPapersTable)
-      .set({ solutions, generatedBy: GEMINI_MODEL })
+      .set({ solutions, generatedBy: CLAUDE_MODEL })
       .where(eq(examPapersTable.id, id))
       .returning();
 
@@ -1066,18 +1060,15 @@ Identify topics rising in prominence, topics declining, and new question styles 
 Return JSON: {"rising": ["Topic1", "Topic2"], "falling": ["Topic3"], "newStyles": ["Style1"]}
 Return ONLY valid JSON.`;
 
-    function parseGeminiJson(resp: { text?: string | null }): any {
-      const raw = sanitizeJsonString((resp.text ?? "").replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim());
-      return JSON.parse(raw);
+    function parseClaudeJson(text: string): any {
+      const cleaned = sanitizeJsonString(text.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim());
+      return JSON.parse(cleaned);
     }
 
     const [freqResult, diffResult, trendResult] = await Promise.all([
-      ai.models.generateContent({ model: GEMINI_MODEL, contents: [{ role: "user", parts: [{ text: freqPrompt }] }], config: { temperature: 0.3, maxOutputTokens: 2048, thinkingConfig: { thinkingBudget: 0 } } })
-        .then(parseGeminiJson).catch(() => null),
-      ai.models.generateContent({ model: GEMINI_MODEL, contents: [{ role: "user", parts: [{ text: diffPrompt }] }], config: { temperature: 0.3, maxOutputTokens: 2048, thinkingConfig: { thinkingBudget: 0 } } })
-        .then(parseGeminiJson).catch(() => null),
-      ai.models.generateContent({ model: GEMINI_MODEL, contents: [{ role: "user", parts: [{ text: trendPrompt }] }], config: { temperature: 0.3, maxOutputTokens: 2048, thinkingConfig: { thinkingBudget: 0 } } })
-        .then(parseGeminiJson).catch(() => null),
+      callClaude(freqPrompt, 2048).then(parseClaudeJson).catch(() => null),
+      callClaude(diffPrompt, 2048).then(parseClaudeJson).catch(() => null),
+      callClaude(trendPrompt, 2048).then(parseClaudeJson).catch(() => null),
     ]);
 
     let weightageProfile: Record<string, number> = {};
@@ -1179,13 +1170,7 @@ Return ONLY valid JSON:
   ]
 }`;
 
-    const genResp = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: [{ role: "user", parts: [{ text: genPrompt }] }],
-      config: { temperature: 0.7, maxOutputTokens: 8192, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } },
-    });
-
-    let genRaw = (genResp.text ?? "").replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim();
+    let genRaw = (await callClaude(genPrompt, 8192)).replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim();
     const genParsed = JSON.parse(sanitizeJsonString(genRaw));
     if (!Array.isArray(genParsed.sections) || genParsed.sections.length === 0) {
       throw new Error("Generator produced invalid paper structure");
@@ -1210,7 +1195,7 @@ Return ONLY valid JSON:
       isLocked: false,
       isPublished: true,
       generationStatus: "done",
-      generatedBy: GEMINI_MODEL,
+      generatedBy: CLAUDE_MODEL,
       uploadedBy: "prediction-lab",
       examType,
       isPredicted: true,
@@ -1264,13 +1249,7 @@ Score the prediction accuracy from 0 to 100 and explain the main hits and misses
 Return ONLY valid JSON:
 {"score": <0-100>, "reasoning": "<2-3 sentence explanation of hits and misses>"}`;
 
-    const btResp = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: [{ role: "user", parts: [{ text: backtestPrompt }] }],
-      config: { temperature: 0.3, maxOutputTokens: 1024, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } },
-    });
-
-    let btRaw = (btResp.text ?? "").replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim();
+    let btRaw = (await callClaude(backtestPrompt, 1024)).replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/g, "").trim();
     const btResult = JSON.parse(sanitizeJsonString(btRaw));
     const score = Math.max(0, Math.min(100, parseInt(btResult.score ?? "50")));
     const reasoning = btResult.reasoning ?? "Backtest completed.";
