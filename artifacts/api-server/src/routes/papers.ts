@@ -17,7 +17,7 @@ import { jsonrepair } from "jsonrepair";
 import { batchProcessWithSSE } from "@workspace/integrations-gemini-ai/batch";
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-const CLAUDE_MODEL = "claude-3-haiku-20240307";
+const CLAUDE_MODEL = "claude-sonnet-4-5";
 
 async function callClaude(prompt: string, maxTokens = 8192): Promise<string> {
   const response = await anthropic.messages.create({
