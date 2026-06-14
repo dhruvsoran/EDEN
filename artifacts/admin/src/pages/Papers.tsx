@@ -56,10 +56,11 @@ export default function Papers() {
     setUploadMsg(null);
 
     try {
-      const { getAdminPhone } = await import("@/lib/api");
+      const { getAdminToken } = await import("@/lib/api");
+      const token = getAdminToken();
       const res = await fetch(`${import.meta.env.VITE_API_URL ?? ""}/api/admin/papers`, {
         method: "POST",
-        headers: { "x-admin-phone": getAdminPhone() ?? "" },
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: fd,
       });
       const data = await res.json();

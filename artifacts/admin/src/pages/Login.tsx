@@ -1,9 +1,5 @@
 import { useState } from "react";
-import { setAdminPhone } from "@/lib/api";
-
-const ADMIN_NAME = "Dhruv";
-const ADMIN_PASS = "199999";
-const ADMIN_PHONE = "7818093944";
+import { setAdminToken } from "@/lib/api";
 
 export default function Login({ onLogin }: { onLogin: () => void }) {
   const [name, setName] = useState("");
@@ -16,13 +12,23 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
     setError("");
     setLoading(true);
 
-    await new Promise(r => setTimeout(r, 400));
-
-    if (name.trim() === ADMIN_NAME && password === ADMIN_PASS) {
-      setAdminPhone(ADMIN_PHONE);
-      onLogin();
-    } else {
-      setError("Invalid credentials. Please check your name and password.");
+    try {
+      const BASE = `${import.meta.env.BASE_URL}`.replace(/\/$/, "");
+      const API_BASE = BASE.replace("/admin", "") + "/api";
+      const res = await fetch(`${API_BASE}/admin/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim(), password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Invalid credentials. Please check your name and password.");
+      } else {
+        setAdminToken(data.token);
+        onLogin();
+      }
+    } catch {
+      setError("Connection error. Please try again.");
     }
 
     setLoading(false);

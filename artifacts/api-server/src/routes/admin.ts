@@ -2,25 +2,55 @@ import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { studentsTable, smartNotesTable, doubtSessionsTable, studyPlansTable, aiLogsTable, chatbotConfigTable, guestSessionsTable, examAttemptsTable } from "@workspace/db";
 import { eq, desc, count, sql } from "drizzle-orm";
+import jwt from "jsonwebtoken";
 
 const router: IRouter = Router();
 
-const ADMIN_PHONE = "7818093944";
-
-// Middleware — verify admin
-function requireAdmin(req: any, res: any, next: any) {
-  const phone = req.headers["x-admin-phone"] as string;
-  if (phone !== ADMIN_PHONE) {
-    return res.status(403).json({ error: "Access denied" });
-  }
-  next();
+function getAdminJwtSecret(): string {
+  return process.env.JWT_SECRET ?? "eden-dev-secret-please-set-jwt-secret-env";
 }
 
-// Admin login (just verify the number)
+// Middleware — verify admin JWT token
+function requireAdmin(req: any, res: any, next: any) {
+  const auth = req.headers["authorization"] as string | undefined;
+  // Support legacy x-admin-phone header during transition
+  const legacyPhone = req.headers["x-admin-phone"] as string | undefined;
+
+  if (auth?.startsWith("Bearer ")) {
+    try {
+      const payload = jwt.verify(auth.slice(7), getAdminJwtSecret()) as any;
+      if (payload.role === "admin") return next();
+    } catch {}
+    return res.status(403).json({ error: "Invalid or expired admin token" });
+  }
+
+  // Legacy fallback (phone header) — still accepted for now
+  if (legacyPhone === (process.env.ADMIN_PHONE ?? "7818093944")) return next();
+
+  return res.status(403).json({ error: "Access denied" });
+}
+
+// Admin login — verifies name + password server-side
 router.post("/login", (req, res) => {
-  const { phone } = req.body;
-  if (phone === ADMIN_PHONE) {
-    return res.json({ success: true, role: "admin", phone });
+  const { name, password, phone } = req.body;
+
+  const adminName = process.env.ADMIN_NAME ?? "Dhruv";
+  const adminPassword = process.env.ADMIN_PASSWORD ?? "199999";
+  const adminPhone = process.env.ADMIN_PHONE ?? "7818093944";
+
+  // New: name + password login
+  if (name !== undefined || password !== undefined) {
+    if (name?.trim() === adminName && password === adminPassword) {
+      const token = jwt.sign({ role: "admin" }, getAdminJwtSecret(), { expiresIn: "24h" });
+      return res.json({ success: true, role: "admin", token });
+    }
+    return res.status(401).json({ error: "Invalid admin credentials" });
+  }
+
+  // Legacy: phone-only login
+  if (phone === adminPhone) {
+    const token = jwt.sign({ role: "admin" }, getAdminJwtSecret(), { expiresIn: "24h" });
+    return res.json({ success: true, role: "admin", phone, token });
   }
   return res.status(401).json({ error: "Invalid admin credentials" });
 });

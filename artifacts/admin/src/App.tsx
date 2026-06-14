@@ -1,7 +1,7 @@
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
-import { getAdminPhone, clearAdminPhone } from "@/lib/api";
+import { getAdminToken, clearAdminToken } from "@/lib/api";
 import Login from "@/pages/Login";
 import Dashboard from "@/pages/Dashboard";
 import Students from "@/pages/Students";
@@ -69,10 +69,10 @@ function Sidebar({ onLogout }: { onLogout: () => void }) {
 }
 
 function AdminApp() {
-  const [authed, setAuthed] = useState(!!getAdminPhone());
+  const [authed, setAuthed] = useState(!!getAdminToken());
 
   function handleLogin() { setAuthed(true); }
-  function handleLogout() { clearAdminPhone(); queryClient.clear(); setAuthed(false); }
+  function handleLogout() { clearAdminToken(); queryClient.clear(); setAuthed(false); }
 
   if (!authed) return <Login onLogin={handleLogin} />;
 

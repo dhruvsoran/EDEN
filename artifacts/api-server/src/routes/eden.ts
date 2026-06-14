@@ -11,6 +11,20 @@ import {
 import { eq, sql } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
 import twilio from "twilio";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+
+function getJwtSecret(): string {
+  return process.env.JWT_SECRET ?? "eden-dev-secret-please-set-jwt-secret-env";
+}
+
+function signStudentToken(studentId: number, plan: string): string {
+  return jwt.sign({ id: studentId, plan }, getJwtSecret(), { expiresIn: "90d" });
+}
+
+function isBcryptHash(s: string): boolean {
+  return s.startsWith("$2b$") || s.startsWith("$2a$");
+}
 
 // Twilio client (lazy init)
 function getTwilioClient() {
@@ -134,6 +148,8 @@ router.post("/students", async (req, res) => {
         return res.status(409).json({ error: "An account with this email already exists." });
       }
     }
+    // Hash password before storing
+    const passwordHash = await bcrypt.hash(password, 10);
     const [student] = await db.insert(studentsTable).values({
       fullName,
       email: email ? email.toLowerCase().trim() : null,
@@ -141,12 +157,13 @@ router.post("/students", async (req, res) => {
       board,
       schoolName,
       parentWhatsapp,
-      passwordHash: password,
+      passwordHash,
       edenScore: 0,
       previousScore: 0,
       plan: "free",
     }).returning();
-    return res.status(201).json(serializeStudent(student));
+    const token = signStudentToken(student.id, student.plan ?? "free");
+    return res.status(201).json({ ...serializeStudent(student), token });
   } catch (err: any) {
     console.error(err);
     return res.status(500).json({ error: "Failed to create student" });
@@ -173,10 +190,29 @@ router.post("/students/login", async (req, res) => {
       if (rows.length > 0) student = rows[0];
     }
 
-    if (!student || student.passwordHash !== password) {
+    if (!student) {
       return res.status(401).json({ error: "Invalid email or password" });
     }
-    return res.json(serializeStudent(student));
+
+    // Verify password — supports bcrypt hashes and legacy plaintext (lazy migration)
+    let isValid = false;
+    if (isBcryptHash(student.passwordHash)) {
+      isValid = await bcrypt.compare(password, student.passwordHash);
+    } else {
+      // Legacy plaintext — compare directly, then re-hash for next time
+      isValid = student.passwordHash === password;
+      if (isValid) {
+        const newHash = await bcrypt.hash(password, 10);
+        await db.update(studentsTable).set({ passwordHash: newHash }).where(eq(studentsTable.id, student.id));
+      }
+    }
+
+    if (!isValid) {
+      return res.status(401).json({ error: "Invalid email or password" });
+    }
+
+    const token = signStudentToken(student.id, student.plan ?? "free");
+    return res.json({ ...serializeStudent(student), token });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: "Login failed" });

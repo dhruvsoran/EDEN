@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, getAdminPhone } from "@/lib/api";
+import { api, getAdminToken } from "@/lib/api";
 import {
   BarChart,
   Bar,
@@ -195,7 +195,7 @@ export default function PredictionLab() {
     setAgents(INITIAL_AGENTS);
     setStreaming(true);
 
-    const phone = getAdminPhone() ?? "";
+    const token = getAdminToken() ?? "";
     const apiBase = `${import.meta.env.BASE_URL}`.replace(/\/$/, "").replace("/admin", "") + "/api";
 
     try {
@@ -203,7 +203,7 @@ export default function PredictionLab() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-admin-phone": phone,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ examType, subject, targetYear }),
       });

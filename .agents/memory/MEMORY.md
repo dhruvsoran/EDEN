@@ -1,0 +1,1 @@
+- [Auth security architecture](auth-security.md) — bcrypt passwords + JWT tokens; lazy migration for existing plaintext passwords on first login

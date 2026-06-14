@@ -28,3 +28,10 @@ timeoutMs = 20000
 [nix]
 channel = "stable-25_05"
 packages = ["opencode"]
+
+[userenv]
+
+[userenv.shared]
+JWT_SECRET = "a4f521ff0e9204428df887bb9148aa3ed014ad034f9f60ffac70826051e4b9bd15c959500391bbca504603107f11cf2b"
+ADMIN_NAME = "Dhruv"
+ADMIN_PASSWORD = "199999"

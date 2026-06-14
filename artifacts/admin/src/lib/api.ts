@@ -1,6 +1,19 @@
 const BASE = `${import.meta.env.BASE_URL}`.replace(/\/$/, "");
 const API_BASE = BASE.replace("/admin", "") + "/api";
 
+export function getAdminToken(): string | null {
+  return sessionStorage.getItem("admin_token");
+}
+
+export function setAdminToken(token: string) {
+  sessionStorage.setItem("admin_token", token);
+}
+
+export function clearAdminToken() {
+  sessionStorage.removeItem("admin_token");
+}
+
+// Legacy — kept for PredictionLab.tsx which passes phone directly; will migrate to token
 export function getAdminPhone(): string | null {
   return sessionStorage.getItem("admin_phone");
 }
@@ -9,17 +22,13 @@ export function setAdminPhone(phone: string) {
   sessionStorage.setItem("admin_phone", phone);
 }
 
-export function clearAdminPhone() {
-  sessionStorage.removeItem("admin_phone");
-}
-
 async function apiFetch(path: string, options?: RequestInit) {
-  const phone = getAdminPhone();
+  const token = getAdminToken();
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
-      "x-admin-phone": phone ?? "",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options?.headers,
     },
   });
@@ -31,21 +40,19 @@ async function apiFetch(path: string, options?: RequestInit) {
 }
 
 export const api = {
-  // Generic methods
   get: (path: string) => apiFetch(path),
   put: (path: string, body: any) => apiFetch(path, { method: "PUT", body: JSON.stringify(body) }),
   patch: (path: string, body: any) => apiFetch(path, { method: "PATCH", body: JSON.stringify(body) }),
   delete: (path: string) => apiFetch(path, { method: "DELETE" }),
   post: (path: string, body: any) => apiFetch(path, { method: "POST", body: JSON.stringify(body) }),
 
-  // Specific endpoints
   upgradePlan: (id: number) =>
     apiFetch(`/admin/students/${id}/plan`, { method: "PATCH", body: JSON.stringify({ plan: "paid" }) }),
   downgradePlan: (id: number) =>
     apiFetch(`/admin/students/${id}/plan`, { method: "PATCH", body: JSON.stringify({ plan: "free" }) }),
 
-  login: (phone: string) =>
-    apiFetch("/admin/login", { method: "POST", body: JSON.stringify({ phone }) }),
+  login: (name: string, password: string) =>
+    apiFetch("/admin/login", { method: "POST", body: JSON.stringify({ name, password }) }),
 
   stats: () => apiFetch("/admin/stats"),
   students: () => apiFetch("/admin/students"),
