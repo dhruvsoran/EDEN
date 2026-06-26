@@ -3,6 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React from "react";
 import {
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -11,6 +12,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
+
+const logoImage = require("@/assets/images/logo_transparent.png");
 
 export default function WelcomeScreen() {
   const insets = useSafeAreaInsets();
@@ -26,10 +29,7 @@ export default function WelcomeScreen() {
     >
       {/* Logo area */}
       <View style={styles.logoArea}>
-        <View style={styles.iconWrap}>
-          <Feather name="feather" size={36} color={C.tint} />
-        </View>
-        <Text style={styles.appName}>eden</Text>
+        <Image source={logoImage} style={styles.logo} resizeMode="contain" />
         <Text style={styles.tagline}>Your personal AI study companion</Text>
       </View>
 
@@ -84,28 +84,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingTop: 20,
   },
-  iconWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: 24,
-    backgroundColor: "rgba(0,168,107,0.15)",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: "rgba(0,168,107,0.3)",
-  },
-  appName: {
-    fontSize: 42,
-    fontFamily: "Inter_700Bold",
-    color: "#FFFFFF",
-    letterSpacing: -1,
+  logo: {
+    width: 260,
+    height: 100,
+    marginBottom: 12,
   },
   tagline: {
     fontSize: 15,
     fontFamily: "Inter_400Regular",
     color: "rgba(255,255,255,0.55)",
-    marginTop: 6,
+    marginTop: 4,
     textAlign: "center",
   },
   features: {
